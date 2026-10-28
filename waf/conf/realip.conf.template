@@ -1,0 +1,13 @@
+# P3: 원 클라이언트 IP 보존 (http 수준)
+#
+# 이미지 기본 설정은 realip 지시어를 location 안(includes/proxy_backend.conf)에 둔다.
+# location 수준 realip는 요청 처리 후반(PREACCESS)에 적용되어, http 수준에서 먼저 동작하는
+# ModSecurity와 접근 로그는 원래 접속 IP(OrbStack 게이트웨이)를 보게 된다(실측).
+# 같은 지시어를 http 수준에 두면 요청 첫 단계(POST_READ)에서 적용되어
+# ModSecurity·접근 로그·프록시 헤더(X-Real-IP)가 모두 같은 원 IP를 쓴다.
+#
+# 값은 compose의 SET_REAL_IP_FROM(.env WAF_TRUSTED_PROXY)에서 렌더링된다.
+# 이 파일은 단일 값만 지원(쉼표 목록 미지원). 운영에서는 LB/CDN 대역만 지정.
+set_real_ip_from ${SET_REAL_IP_FROM};
+real_ip_header ${REAL_IP_HEADER};
+real_ip_recursive ${REAL_IP_RECURSIVE};

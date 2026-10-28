@@ -3,8 +3,10 @@ FROM python:3.12-slim
 
 WORKDIR /app
 
-# 비특권 사용자
-RUN useradd --create-home --uid 10001 appuser
+# 비특권 사용자 + 파일 조회 엔드포인트용 디렉터리(소유권 부여)
+RUN useradd --create-home --uid 10001 appuser \
+ && mkdir -p /srv/files \
+ && chown appuser:appuser /srv/files
 
 COPY requirements.txt .
 RUN pip install --no-cache-dir -r requirements.txt

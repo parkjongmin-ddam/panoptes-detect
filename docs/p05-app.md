@@ -37,7 +37,7 @@
 - 형식: 요청마다 JSON 한 줄(stdout)
 - 공통 필드: ts, request_id, client_ip, method, path, status, latency_ms, user_id(인증 시), event(보안 이벤트)
 - request_id: WAF가 넘긴 X-Request-ID를 이어받고, 없으면 앱이 생성 → WAF 로그와 앱 로그를 같은 ID로 연결
-- client_ip: X-Forwarded-For 첫 값(WAF 뒤에 있을 때만 신뢰)
+- client_ip: X-Forwarded-For 첫 값(WAF 뒤에 있을 때만 신뢰) → P3에서 WAF가 넘긴 X-Real-IP로 변경(XFF 첫 값은 위조 가능, docs/p3-client-ip.md)
 
 ## 5. 아키텍처 (P0.5)
 
@@ -63,6 +63,7 @@ client → waf (nginx + ModSecurity + CRS) → app (FastAPI) → db (PostgreSQL)
 - 원인: 앱의 X-Forwarded-For 처리는 정상이나, WAF가 받는 시점에 이미 OrbStack 포트포워딩이 원 IP를 게이트웨이로 바꿈
 - 영향: IP 기반 탐지(같은 IP 반복 등)는 원 IP 보존이 필요 → P3 착수 전 OrbStack/WAF 레이어에서 해결
 - 현재 범위: 앱 구현은 완성. spec의 "client_ip = X-Forwarded-For 첫 값" 설계는 유효
+- (P3 해결) OrbStack 미보존 확인 후 앞단 프록시 신뢰 모델 적용. XFF 첫 값 설계도 위조 취약점으로 확인되어 X-Real-IP로 변경 — docs/p3-client-ip.md
 
 ## 8. 구현 판단 메모
 
@@ -76,7 +77,7 @@ client → waf (nginx + ModSecurity + CRS) → app (FastAPI) → db (PostgreSQL)
 - "탐지를 전제로 앱을 설계한다": 보안 이벤트 코드를 먼저 정하고 그에 맞춰 로그를 남긴 점
 - WAF(요청 단위)와 앱(비즈니스 로직 단위) 로그를 request_id로 잇는 구조
 - 컨테이너 네트워크 분리(db를 internal 전용으로)
-- OrbStack 포트포워딩의 IP 치환 — 로컬 랩에서 흔히 놓치는 지점
+- OrbStack 포트포워딩의 IP 치환 — 로컬 검증 환경에서 흔히 놓치는 지점
 
 ## 10. 다음 단계
 

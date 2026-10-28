@@ -1,7 +1,7 @@
 # panoptes-detect
 
 웹 서비스 앞단의 WAF와 SIEM으로 탐지 운영(Detection Operations) 흐름을 직접 구성하는 검증 프로젝트입니다.
-보호 대상 서비스부터 직접 개발하고, WAF 탐지 → 로그 수집 → 탐지 룰 → 오탐 튜닝 → 가상 패치·차단 전환까지 단계별로 실측하며 진행합니다.
+보호 대상 서비스부터 직접 개발하고, WAF 탐지 → 로그 수집 → 탐지 룰 → 오탐 튜닝 → 가상 패치·차단 전환 → 인증 공격 상관분석 → 로그 정규화·교차 상관까지 단계별로 실측하며 진행합니다.
 
 이름은 그리스 신화에서 모든 것을 보는 감시자 아르고스의 별칭 Panoptes에서 가져왔습니다.
 
@@ -27,11 +27,15 @@ app ── panoptes-shop (FastAPI)                        network: dmz, internal
   ▼
 db  ── PostgreSQL 16                                   network: internal
 
-Wazuh agent (Mac) ── 두 로그 수집 ──▶ Wazuh manager ─ 룰 평가 ─▶ indexer / dashboard
+pipeline ── Vector: 두 로그 → srcip·panoptes_source 추가 → logs/normalized/   (network: none)
+
+Wazuh agent (Mac) ── 정규화 로그 수집 ──▶ Wazuh manager ─ 룰 평가 ─▶ indexer / dashboard
 ```
 
 - 외부 포트는 WAF만 공개합니다. DB는 내부 네트워크 전용입니다.
 - WAF가 넘긴 `X-Request-ID`를 앱이 그대로 사용해 WAF 로그와 앱 로그를 같은 ID로 연결합니다.
+- 원 클라이언트 IP는 WAF(nginx realip)가 한 번만 판정해 `X-Real-IP`로 넘기고, 앱은 이 값만 신뢰합니다.
+- 로그 정규화는 원천이 아니라 수집 단계(Vector)에서 합니다. 원본 JSON은 유지하고 공통 필드(`srcip`, `panoptes_source`)만 더해 WAF·앱 로그를 같은 출발지로 엮습니다.
 - 수집 경로는 agent 로컬 설정이 아니라 Wazuh 그룹 설정(`agent.conf`)으로 배포합니다.
 
 ## 구성 요소
@@ -53,7 +57,7 @@ Wazuh agent (Mac) ── 두 로그 수집 ──▶ Wazuh manager ─ 룰 평�
 | P0.5 | 보호 대상 서비스 개발, 앱 보안 이벤트 수집, 인증 공격 상관분석 | 완료 |
 | P1 | 정상 트래픽 기준 오탐 수집·튜닝 | 완료 |
 | P2 | 경로 탐색 가상 패치, 차단 모드 전환 | 완료 |
-| P3 | 인증·API 공격 탐지 확장, 클라이언트 원 IP 보존 | 예정 |
+| P3 | 클라이언트 원 IP 보존, 인증·API 공격 탐지 확장, 객체 권한 위반 검증, 응답 내 비밀값 노출 탐지, 로그 정규화 파이프라인·WAF–앱 교차 상관 | 완료 |
 | P4 | 대시보드·주간 리포트·Playbook, MITRE ATT&CK 매핑 정리 | 예정 |
 | P5 | 오탐 후보 분류·리포트 생성 자동화 | 예정 |
 
@@ -68,6 +72,12 @@ Wazuh agent (Mac) ── 두 로그 수집 ──▶ Wazuh manager ─ 룰 평�
 | P2 | 차단 모드 + CRS만 | CRS까지 도달한 경로 탐색 요청 403, 앱 미도달 |
 | P2 | 차단 모드 + 가상 패치 | 같은 요청 403, 감사 로그 룰 ID는 가상 패치(1000100)만 기록 |
 | P2 | 차단 모드 정상 트래픽 14건 | 200 8건, 201 6건, 403 0건 |
+| P3 | 원 IP 보존(realip http 수준) | ModSecurity·앱 로그 client_ip 일치, 신뢰 범위 밖 XFF 위조 무시 |
+| P3 | 분산 스터핑·스프레이·API 키 대입 (기존 룰) | 3종 모두 상관 룰 미발생(미탐) |
+| P3 | 같은 시나리오 (100310~100312 추가 후) | 100310 2건, 100311 1건, 100312 1건. logtest 음성 케이스 미발생 |
+| P3 | 주문 ID 순차 조회 30건 + 관리자 API 3회 | 100304 27건 + 100305 5건 = 32건 |
+| P3 | 응답 본문 비밀값, 응답 단계 차단 룰 | 감사 로그는 403, 클라이언트는 200과 본문 수신(차단 실패 실측). 탐지 전용 + 요청 단계 가상 패치로 전환 |
+| P3 | 같은 출발지 WAF 가상 패치 적중 + 계정 잠금 | 교차 상관 100330 1건. 출발지가 다르면 미발생 |
 
 ## 탐지 룰
 
@@ -94,6 +104,12 @@ Wazuh agent (Mac) ── 두 로그 수집 ──▶ Wazuh manager ─ 룰 평�
 | 100306 | 5 | 잘못된 API 키, T1110 | 〃 |
 | 100307 | 5 | 업로드 거부 | 〃 |
 | 100308 | 7 | 앱 경로 탐색 차단, T1083 | 〃 |
+| 100310 | 10 | 같은 계정·다른 IP 로그인 실패 6회/300초(분산 크리덴셜 스터핑), T1110.004 | 〃 |
+| 100311 | 10 | 같은 IP·다른 계정 로그인 실패 5회/300초(패스워드 스프레이), T1110.003 | 〃 |
+| 100312 | 10 | 같은 IP 잘못된 API 키 10회/60초, T1110 | 〃 |
+| 100220 | 12 | 응답 본문 비밀값 패턴 탐지(차단 아님, 응답 전달됨), T1552 | `wazuh/rules/panoptes_waf_vpatch_rules.xml` |
+| 100221 | 10 | 디버그 엔드포인트 가상 패치 차단, T1190 | 〃 |
+| 100330 | 13 | 같은 출발지 WAF 공격 탐지 + 계정 잠금 2회/600초(교차 상관), T1190·T1110 | `wazuh/rules/panoptes_xcorr_rules.xml` |
 
 ## 보호 대상 서비스: panoptes-shop
 
@@ -116,13 +132,16 @@ Wazuh agent (Mac) ── 두 로그 수집 ──▶ Wazuh manager ─ 룰 평�
 ```
 app/                 보호 대상 서비스(FastAPI), Dockerfile
 tests/               pytest (기능·보안 동작·로그 위생)
-waf/conf/            ModSecurity override(가상 패치)
+waf/conf/            ModSecurity override(가상 패치·DLP), realip(원 IP 보존)
+pipeline/            Vector 정규화 설정
 wazuh/groups/        그룹 agent.conf (수집 경로)
 wazuh/rules/         Wazuh 커스텀 룰
+wazuh/tests/         wazuh-logtest 입력 샘플(음성·양성 케이스)
+logs/normalized/     정규화 로그(Wazuh 수집 대상, git 제외)
 scripts/             트래픽·검증 스크립트
 docs/                단계별 구성·검증 기록
 intents/             목표·범위(intent), 서비스 명세(spec)
-compose.yaml         profiles: core(waf·app·db), echo(P0 회귀용)
+compose.yaml         profiles: core(waf·app·db·pipeline), echo(P0 회귀용)
 ```
 
 ## 실행
@@ -132,7 +151,7 @@ compose.yaml         profiles: core(waf·app·db), echo(P0 회귀용)
 ```bash
 cp .env.example .env
 # .env: WAF_TAG(다이제스트), SESSION_SECRET(openssl rand -hex 32), MODSEC_RULE_ENGINE 설정
-mkdir -p logs/modsec logs/app
+mkdir -p logs/modsec logs/app logs/normalized
 docker compose --profile core up -d --build
 docker compose --profile core ps
 ```
@@ -156,6 +175,10 @@ docker exec single-node-wazuh.manager-1 /var/ossec/bin/wazuh-control restart
 | `scripts/p0_smoke.py` | P0 베이스라인 확인(DetectionOnly 기준) |
 | `scripts/normal_traffic.py` | 정상 사용 흐름 생성, 오탐 수집·차단 모드 영향 확인 |
 | `scripts/traversal_probe.py` | `/files` 경로 탐색 가상 패치 검증(본인 검증 환경 대상) |
+| `scripts/auth_attack_sim.py` | 분산 스터핑·스프레이·API 키 대입 시나리오(틀린 비밀번호만, 예약 대역 IP) |
+| `scripts/alert_summary.py` | alerts.json에서 panoptes 룰 알림을 룰별로 요약 |
+| `scripts/corr_logtest_build.py` | 교차 상관 룰(100330) logtest 입력(음성·양성) 생성 |
+| `scripts/normalize_sample.py` | Vector 없이 정규화 결과를 만들어 logtest로 미리 확인 |
 
 테스트 트래픽은 본인이 구성한 검증 환경에만 보냅니다.
 
@@ -170,8 +193,13 @@ docker exec single-node-wazuh.manager-1 /var/ossec/bin/wazuh-control restart
 
 | 항목 | 내용 |
 | --- | --- |
-| 클라이언트 IP | OrbStack 포트 포워딩으로 WAF가 받는 클라이언트 IP가 게이트웨이 주소로 바뀝니다. IP 단위 탐지(P3) 전에 원 IP 보존이 필요합니다. |
-| 외부 클라이언트 | 다른 호스트에서의 접속 검증은 네트워크 구성 문제로 미완료입니다. |
+| 클라이언트 IP | OrbStack 포트 포워딩은 출발지 IP를 게이트웨이 주소로 바꿉니다(외부 기기 포함, 실측). 앞단 프록시 신뢰 모델로 X-Forwarded-For를 원 IP로 인정하며, 신뢰 범위 안에서는 헤더 위조가 가능합니다. |
+| 외부 클라이언트 | 같은 Wi-Fi 휴대폰 접속은 확인했습니다. Windows(유선) 호스트에서의 접속은 네트워크 구성 문제로 미완료입니다. |
+| 계정 열거 | 실존 계정이 잠기면 423, 미존재 계정은 401로 응답해 계정 존재 여부가 드러납니다(미조치). |
+| 응답 단계 차단 | ModSecurity-nginx는 응답 본문(phase 4) 차단 시점에 헤더가 이미 전송되어 실제로 막지 못합니다. 응답 본문 룰은 탐지 전용이고, 알려진 노출 경로는 요청 단계 가상 패치로 막습니다. |
+| 감사 로그 응답 본문 | 로그 위생을 위해 응답 본문(part E)을 감사 로그에서 제외했습니다. 응답 본문 조사는 불가합니다. |
+| 매니저 설정 영구화 | 룰·그룹 설정은 `docker cp`로 배포합니다. 매니저 재기동 시 그룹 설정 묶음이 비는 사례가 있었습니다(P4에서 마운트로 전환 예정). |
+| 룰 파일 로드 순서 | if_matched_group 룰은 참조 룰 파일보다 뒤에 로드되어야 합니다(`panoptes_xcorr_rules.xml`). |
 | 포트 노출 | Wazuh 대시보드·indexer·API가 호스트의 모든 인터페이스에 열려 있습니다. |
 | 감사 로그 범위 | `RelevantOnly` 설정이라 룰 매칭이 없는 정상 2xx 요청은 감사 로그에 남지 않습니다. |
 
@@ -186,6 +214,9 @@ docker exec single-node-wazuh.manager-1 /var/ossec/bin/wazuh-control restart
 | `docs/p05-wazuh-app-rules.md` | 앱 로그 수집, 인증 공격 상관분석 |
 | `docs/p1-tuning.md` | 오탐 튜닝 |
 | `docs/p2-virtual-patch.md` | 가상 패치, 차단 모드 전환 |
+| `docs/p3-client-ip.md` | 원 클라이언트 IP 보존, XFF 위조 취약점 수정 |
+| `docs/p3-auth-detection.md` | 인증·API 공격 탐지 확장, Playbook 초안 |
+| `docs/p3-pipeline-correlation.md` | 객체 권한 위반 검증, 응답 내 비밀값 노출, 정규화 파이프라인·교차 상관 |
 | `docs/references.md` | 참고 자료 |
 
 블로그 연재: [panoptes-detect P0 — ModSecurity CRS 감사 로그를 Wazuh alert로 잇는 베이스라인](https://parkjongmin-ddam.github.io/infra/security/panoptes-p0-baseline/)

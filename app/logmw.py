@@ -1,7 +1,7 @@
 """구조화 JSON 로깅 미들웨어 (spec 4절).
 
 요청마다 한 줄 JSON을 stdout에 출력한다. WAF가 넘긴 X-Request-ID와
-X-Forwarded-For를 이어받아 WAF 이벤트와 앱 이벤트를 연결할 수 있게 한다.
+X-Real-IP를 이어받아 WAF 이벤트와 앱 이벤트를 연결할 수 있게 한다.
 비밀번호·세션값·API 키 원문은 절대 남기지 않는다.
 """
 from __future__ import annotations
@@ -27,11 +27,26 @@ def set_event(request: Request, event: str, **fields) -> None:
 
 
 def client_ip(request: Request) -> str:
+    """원 클라이언트 IP.
+
+    X-Forwarded-For 첫 값은 클라이언트가 임의로 넣을 수 있으므로 쓰지 않는다.
+    WAF(nginx realip)가 신뢰 프록시 기준으로 판정한 $remote_addr를
+    X-Real-IP로 덮어써 보내므로, 그 값만 신뢰한다(P3).
+    """
     if settings.TRUST_PROXY:
-        xff = request.headers.get("x-forwarded-for")
-        if xff:
-            return xff.split(",")[0].strip()
+        real = request.headers.get("x-real-ip")
+        if real:
+            return real.strip()
     return request.client.host if request.client else "-"
+
+
+_LOOPBACK = {"127.0.0.1", "::1"}
+
+
+def _is_self_healthcheck(request: Request) -> bool:
+    """컨테이너 자체 헬스체크(루프백 → /health)는 로그 노이즈라 기록하지 않는다."""
+    peer = request.client.host if request.client else ""
+    return request.url.path == "/health" and peer in _LOOPBACK
 
 
 # 파일 로그 핸들(지연 오픈). 쓰기 실패 시 stdout만 사용한다.
@@ -73,6 +88,9 @@ class AccessLogMiddleware(BaseHTTPMiddleware):
         start = time.perf_counter()
 
         response = await call_next(request)
+        if _is_self_healthcheck(request):
+            response.headers["X-Request-ID"] = rid
+            return response
 
         latency_ms = round((time.perf_counter() - start) * 1000, 1)
         record = {

@@ -28,10 +28,12 @@
     </mitre>
   </rule>
 
+  <!-- 계정 잠금. panoptes_corr: WAF 공격 탐지와 교차 상관(100330) 대상 -->
   <rule id="100303" level="10">
     <if_sid>100300</if_sid>
     <field name="event">auth.lockout</field>
     <description>panoptes-app: account lockout (user $(dstuser))</description>
+    <group>panoptes_corr,</group>
     <mitre>
       <id>T1110</id>
     </mitre>
@@ -68,6 +70,52 @@
     <if_sid>100300</if_sid>
     <field name="event">upload.rejected</field>
     <description>panoptes-app: file upload rejected (reason $(reason))</description>
+  </rule>
+
+  <rule id="100308" level="7">
+    <if_sid>100300</if_sid>
+    <field name="event">path.traversal</field>
+    <description>panoptes-app: path traversal attempt blocked (target $(target))</description>
+    <mitre>
+      <id>T1083</id>
+    </mitre>
+  </rule>
+
+  <!-- P3-2 상관분석 확장 (베이스라인 미탐 3종 대응)
+       주의: json 디코더는 로그의 user 필드를 정적 필드 dstuser로 매핑한다.
+       same_field/different_field는 동적 필드 전용이라 dstuser에는 동작하지 않음(logtest 실측).
+       계정 비교는 정적 필드 전용 옵션 same_user/different_user를 쓴다. -->
+
+  <!-- 분산 크리덴셜 스터핑: 여러 IP가 같은 계정을 공격. IP 기준(100302)은 IP당 1회라 우회됨 -->
+  <rule id="100310" level="10" frequency="6" timeframe="300">
+    <if_matched_sid>100301</if_matched_sid>
+    <same_user />
+    <different_field>client_ip</different_field>
+    <description>panoptes-app: login failures for same account from multiple IPs (distributed credential stuffing, user $(dstuser))</description>
+    <mitre>
+      <id>T1110.004</id>
+    </mitre>
+  </rule>
+
+  <!-- 패스워드 스프레이: 한 IP가 여러 계정에 시도. 계정당 1회라 잠금·IP 임계(8회)를 우회 -->
+  <rule id="100311" level="10" frequency="5" timeframe="300">
+    <if_matched_sid>100301</if_matched_sid>
+    <same_field>client_ip</same_field>
+    <different_user />
+    <description>panoptes-app: login failures for multiple accounts from same IP (password spraying)</description>
+    <mitre>
+      <id>T1110.003</id>
+    </mitre>
+  </rule>
+
+  <!-- API 키 무차별 대입: 같은 IP의 잘못된 키 반복 -->
+  <rule id="100312" level="10" frequency="10" timeframe="60">
+    <if_matched_sid>100306</if_matched_sid>
+    <same_field>client_ip</same_field>
+    <description>panoptes-app: repeated invalid API keys from same IP (API key brute force)</description>
+    <mitre>
+      <id>T1110</id>
+    </mitre>
   </rule>
 
 </group>

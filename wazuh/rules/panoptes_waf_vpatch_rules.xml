@@ -1,0 +1,50 @@
+<!-- panoptes WAF 가상 패치·경로 탐색 룰 (100210번대)
+     부모 100200(ModSecurity 감사 이벤트)은 panoptes_rules.xml에 정의.
+     파일명 알파벳 순서상 panoptes_rules.xml 다음에 로드된다. -->
+<group name="panoptes,modsecurity,web,">
+
+  <!-- 가상 패치 적중: 차단됨. 별도 집계 대상 -->
+  <rule id="100211" level="10">
+    <if_sid>100200</if_sid>
+    <regex type="pcre2">"ruleId":"1000100"</regex>
+    <description>panoptes: virtual patch hit - /files path traversal blocked</description>
+    <group>panoptes_corr,</group>
+    <mitre>
+      <id>T1083</id>
+    </mitre>
+  </rule>
+
+  <!-- CRS 경로 탐색/LFI 계열(930xxx) 매칭 -->
+  <rule id="100210" level="7">
+    <if_sid>100200</if_sid>
+    <regex type="pcre2">"ruleId":"930\d{3}"</regex>
+    <description>panoptes: CRS path traversal / LFI rule matched</description>
+    <group>panoptes_corr,</group>
+    <mitre>
+      <id>T1083</id>
+    </mitre>
+  </rule>
+
+  <!-- P3-3 응답 내 비밀값 노출(DLP) 탐지. WAF는 응답을 막지 못함(탐지 전용, 1000202) -->
+  <rule id="100220" level="12">
+    <if_sid>100200</if_sid>
+    <regex type="pcre2">"ruleId":"1000202"</regex>
+    <description>panoptes: secret pattern in response body - NOT blocked, response delivered (data leakage)</description>
+    <group>panoptes_corr,</group>
+    <mitre>
+      <id>T1552</id>
+    </mitre>
+  </rule>
+
+  <!-- P3-3 가상 패치: 디버그 엔드포인트 접근 차단(요청 단계, 실제 차단) -->
+  <rule id="100221" level="10">
+    <if_sid>100200</if_sid>
+    <regex type="pcre2">"ruleId":"1000201"</regex>
+    <description>panoptes: virtual patch hit - debug endpoint access blocked</description>
+    <group>panoptes_corr,</group>
+    <mitre>
+      <id>T1190</id>
+    </mitre>
+  </rule>
+
+</group>

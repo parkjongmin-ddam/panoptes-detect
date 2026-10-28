@@ -19,11 +19,34 @@ from logmw import AccessLogMiddleware, set_event
 from seed import seed
 
 
+def _ensure_sample_files() -> None:
+    """파일 조회 엔드포인트용 샘플 파일(민감정보 없음).
+
+    쓰기 실패 시에도 앱 기동은 막지 않는다(엔드포인트는 404 반환).
+    """
+    import os
+    samples = {
+        "catalog.txt": "keyboard\tmouse\tmonitor\n",
+        "notice.txt": "panoptes-shop 점검 안내: 매주 일요일 02:00~03:00\n",
+    }
+    try:
+        os.makedirs(settings.FILES_DIR, exist_ok=True)
+        for name, content in samples.items():
+            p = os.path.join(settings.FILES_DIR, name)
+            if not os.path.exists(p):
+                with open(p, "w", encoding="utf-8") as f:
+                    f.write(content)
+    except OSError as e:
+        print(f'{{"logger":"panoptes.app","event":"files.init.error","detail":"{e}"}}',
+              flush=True)
+
+
 @asynccontextmanager
 async def lifespan(app: FastAPI):
     Base.metadata.create_all(engine)
     with SessionLocal() as db:
         seed(db)
+    _ensure_sample_files()
     yield
 
 
@@ -57,7 +80,8 @@ def current_user(request: Request, db: OrmSession = Depends(get_db)) -> User:
 
 def require_admin(request: Request, user: User = Depends(current_user)) -> User:
     if user.role != "admin":
-        set_event(request, "authz.denied", reason="role", need="admin", path=request.url.path)
+        set_event(request, "authz.denied", reason="role", user=user.username, need="admin",
+                  path=request.url.path)
         raise HTTPException(status_code=403, detail="forbidden")
     return user
 
@@ -91,7 +115,7 @@ def signup(body: Credentials, request: Request, db: OrmSession = Depends(get_db)
     user = User(username=body.username, password_hash=security.hash_password(body.password))
     db.add(user)
     db.commit()
-    set_event(request, "auth.signup", username=body.username)
+    set_event(request, "auth.signup", user=body.username)
     return {"id": user.id, "username": user.username}
 
 
@@ -99,7 +123,7 @@ def signup(body: Credentials, request: Request, db: OrmSession = Depends(get_db)
 def login(body: Credentials, request: Request, response: Response, db: OrmSession = Depends(get_db)):
     user = db.scalar(select(User).where(User.username == body.username))
     if user is None:
-        set_event(request, "auth.login.failure", reason="unknown_user", username=body.username)
+        set_event(request, "auth.login.failure", reason="unknown_user", user=body.username)
         raise HTTPException(status_code=401, detail="invalid credentials")
 
     if security.is_locked(user.locked_until):
@@ -223,7 +247,61 @@ async def upload_avatar(request: Request, file: UploadFile = File(...),
     return {"status": "accepted", "bytes": len(data), "content_type": file.content_type}
 
 
+# ---- 파일 조회 (경로 탐색 데모 대상, P2) ----
+# 가상 패치(WAF) 실습용 타깃. 실제 민감정보 유출은 재현하지 않도록
+# 읽기를 FILES_DIR 하위 샘플 파일로만 제한하고, 탐색 시도는 이벤트로 남긴다.
+import os.path  # noqa: E402
+import urllib.parse  # noqa: E402
+
+_TRAVERSAL_MARKERS = ("..", "%2e", "%2f", "%5c", "\\", "\x00")
+
+
+@app.get("/files/{fname:path}")
+def get_file(fname: str, request: Request):
+    # starlette가 1차 디코딩한 경로 + 원본 모두 점검(인코딩 우회 포함)
+    raw = request.url.path
+    decoded = urllib.parse.unquote(urllib.parse.unquote(fname)).lower()
+    if any(m in decoded for m in _TRAVERSAL_MARKERS) or any(
+        m in urllib.parse.unquote(raw).lower() for m in ("..", "%2e")
+    ):
+        set_event(request, "path.traversal", target=fname[:128])
+        raise HTTPException(status_code=400, detail="invalid path")
+
+    base = os.path.realpath(settings.FILES_DIR)
+    full = os.path.realpath(os.path.join(base, fname))
+    # 심층 방어: 정규화 후에도 베이스를 벗어나면 거부
+    if not (full == base or full.startswith(base + os.sep)):
+        set_event(request, "path.traversal", target=fname[:128])
+        raise HTTPException(status_code=400, detail="invalid path")
+    if not os.path.isfile(full):
+        raise HTTPException(status_code=404, detail="not found")
+    with open(full, encoding="utf-8", errors="replace") as f:
+        return Response(content=f.read(), media_type="text/plain")
+
+
 # ---- 최소 HTML 화면 (WAF 오탐 분석용 폼 트래픽) ----
+
+# ---- P3-3 노출 시나리오: 실수로 남은 디버그 엔드포인트 ----
+# 실제 서비스에서 흔한 사고(디버그용 설정 덤프가 운영에 남음)를 재현한다.
+# 값은 모두 가짜다: AWS 키는 AWS 공식 문서의 예시 값, 개인키는 형식만 흉내 낸 문자열.
+# 실제 SESSION_SECRET 등 설정값은 절대 넣지 않는다. LEAK_DEMO=false(기본)면 404.
+FAKE_DEBUG_CONFIG = {
+    "service": "panoptes-shop",
+    "debug": True,
+    "storage": {
+        "aws_access_key_id": "AKIAIOSFODNN7EXAMPLE",
+        "aws_secret_access_key": "wJalrXUtnFEMI/K7MDENG/bPxRfiCYEXAMPLEKEY",
+    },
+    "signing_key": "-----BEGIN RSA PRIVATE KEY-----\nFAKE-KEY-FOR-DETECTION-TEST\n-----END RSA PRIVATE KEY-----",
+}
+
+
+@app.get("/debug/config")
+def debug_config():
+    if not settings.LEAK_DEMO:
+        raise HTTPException(status_code=404, detail="not found")
+    return FAKE_DEBUG_CONFIG
+
 
 @app.get("/", response_class=HTMLResponse)
 def index():

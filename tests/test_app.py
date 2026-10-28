@@ -74,7 +74,10 @@ def test_cross_user_order_is_denied(client, capsys):
 def test_admin_only(client, capsys):
     _login(client, "bob", "bob-lab-pw")
     assert client.get("/admin/users").status_code == 403
-    assert any(e.get("event") == "authz.denied" for e in _events(capsys))
+    evs = _events(capsys)
+    # role 거부에도 user 필드가 남아야 Wazuh dstuser로 매핑된다(P3-3)
+    assert any(e.get("event") == "authz.denied" and e.get("reason") == "role"
+               and e.get("user") == "bob" for e in evs)
     client.post("/auth/logout")
 
     _login(client, "admin", "admin-lab-pw")
@@ -127,9 +130,72 @@ def test_logs_carry_request_id_and_no_secrets(client, capsys):
     client.post("/auth/logout")
 
 
-def test_xff_is_recorded_as_client_ip(client, capsys):
+def test_file_normal_read(client):
+    r = client.get("/files/catalog.txt")
+    assert r.status_code == 200
+    assert "keyboard" in r.text
+
+
+def test_file_traversal_blocked(client, capsys):
     _events(capsys)
-    client.get("/health", headers={"X-Forwarded-For": "203.0.113.9, 10.0.0.1"})
+    # 평문 ../
+    r = client.get("/files/../../etc/passwd")
+    assert r.status_code in (400, 404)
+    # 단일 인코딩(%2e, CVE-2021-41773 계열)
+    r2 = client.get("/files/.%2e/.%2e/etc/passwd")
+    assert r2.status_code in (400, 404)
+    evs = _events(capsys)
+    assert any(e.get("event") == "path.traversal" for e in evs)
+
+
+def test_real_ip_is_recorded_as_client_ip(client, capsys):
+    _events(capsys)
+    client.get("/health", headers={"X-Real-IP": "203.0.113.9"})
     recs = _events(capsys)
     health = [r for r in recs if r.get("path") == "/health"][-1]
     assert health["client_ip"] == "203.0.113.9"
+
+
+def test_spoofed_xff_is_ignored(client, capsys):
+    """X-Forwarded-For 첫 값 위조로 client_ip를 바꿀 수 없어야 한다."""
+    _events(capsys)
+    client.get("/health", headers={"X-Forwarded-For": "1.2.3.4"})
+    recs = _events(capsys)
+    health = [r for r in recs if r.get("path") == "/health"][-1]
+    assert health["client_ip"] != "1.2.3.4"
+
+
+def test_xff_spoof_does_not_override_real_ip(client, capsys):
+    _events(capsys)
+    client.get("/health", headers={"X-Forwarded-For": "1.2.3.4, 198.51.100.7",
+                                   "X-Real-IP": "198.51.100.7"})
+    recs = _events(capsys)
+    health = [r for r in recs if r.get("path") == "/health"][-1]
+    assert health["client_ip"] == "198.51.100.7"
+
+def test_unknown_user_failure_logs_user_field(client, capsys):
+    """없는 계정 실패도 user 필드로 남아야 계정 기준 상관분석(Wazuh dstuser)에 포함된다(P3-2)."""
+    _events(capsys)
+    _login(client, "no-such-user", "x")
+    recs = _events(capsys)
+    fail = [r for r in recs if r.get("event") == "auth.login.failure"][-1]
+    assert fail["reason"] == "unknown_user"
+    assert fail["user"] == "no-such-user"
+    assert "username" not in fail
+
+
+
+def test_debug_config_disabled_by_default(client):
+    """노출 시나리오는 기본 비활성(404)."""
+    assert client.get("/debug/config").status_code == 404
+
+
+def test_debug_config_demo_returns_only_fake_values(client, monkeypatch):
+    from config import settings
+    monkeypatch.setattr(settings, "LEAK_DEMO", True)
+    r = client.get("/debug/config")
+    assert r.status_code == 200
+    body = r.text
+    assert "AKIAIOSFODNN7EXAMPLE" in body
+    # 실제 설정값이 섞이지 않아야 한다
+    assert settings.SESSION_SECRET not in body

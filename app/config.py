@@ -14,9 +14,14 @@ class Settings:
     TRUST_PROXY: bool = os.getenv("TRUST_PROXY", "true").lower() == "true"
     # 접근 로그를 파일로도 남길 경로(비우면 stdout만). Wazuh 수집용.
     APP_LOG_FILE: str = os.getenv("APP_LOG_FILE", "")
+    # 파일 조회 엔드포인트의 베이스 디렉터리(샘플 파일만, 민감정보 없음)
+    FILES_DIR: str = os.getenv("FILES_DIR", "/srv/files")
     # 업로드 제한
     AVATAR_MAX_BYTES: int = int(os.getenv("AVATAR_MAX_BYTES", str(512 * 1024)))
     AVATAR_TYPES: tuple = ("image/png", "image/jpeg", "image/webp")
+    # P3-3 응답 내 비밀값 노출 시나리오(/debug/config). 검증 환경에서만 true.
+    # 응답 값은 전부 가짜(공개 문서 예시 값)이며 실제 설정값을 내보내지 않는다.
+    LEAK_DEMO: bool = os.getenv("LEAK_DEMO", "false").lower() == "true"
 
 
 settings = Settings()

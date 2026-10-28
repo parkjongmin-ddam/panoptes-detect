@@ -33,7 +33,7 @@
 |---|---|
 | `ts` | ISO 8601 UTC |
 | `request_id` | waf가 넘긴 `X-Request-ID`, 없으면 앱이 생성 |
-| `client_ip` | `X-Forwarded-For`의 첫 값(waf만 신뢰) |
+| `client_ip` | WAF가 넘긴 `X-Real-IP`(nginx realip 판정값). XFF 첫 값은 위조 가능해 사용 안 함(P3 변경) |
 | `method`, `path`, `status`, `latency_ms` | 요청 메타 |
 | `user_id` | 인증된 경우 |
 | `event` | 아래 보안 이벤트 코드 |
@@ -84,6 +84,6 @@ panoptes-detect/
 - 세션: 서버측 세션 테이블 + HttpOnly·SameSite=Lax 쿠키(세션 이벤트 로깅 용이)
 - API 키: 원문은 seed에만, DB에는 SHA-256 해시 저장
 - 로그: `request.state` 기반(Starlette BaseHTTPMiddleware는 ContextVar가 미들웨어로 전파되지 않음)
-- 시드 계정(lab 전용, 운영 금지): admin/alice/bob, 파트너 API 키 1개 — 값은 app/seed.py
+- 시드 계정(검증 전용, 운영 금지): admin/alice/bob, 파트너 API 키 1개 — 값은 app/seed.py
 - 타임존: SQLite(테스트)는 naive 반환 → `as_aware()`로 보정, Postgres는 aware
 - 검증: pytest 10건 통과(기능·소유자 검사·잠금·API키·업로드·로그 위생·XFF)

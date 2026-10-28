@@ -38,9 +38,26 @@ services:
       LOCKOUT_MINUTES: "${LOCKOUT_MINUTES:-10}"
       TRUST_PROXY: "true"
       APP_LOG_FILE: "/var/log/panoptes/app.log"
+      # P3-3 응답 내 비밀값 노출 시나리오(/debug/config, 가짜 값). 기본 false
+      LEAK_DEMO: "${LEAK_DEMO:-false}"
     volumes:
       - ./logs/app:/var/log/panoptes
     networks: [dmz, internal]
+    restart: unless-stopped
+
+  # P3-3 로그 정규화 파이프라인(Vector). 원본 로그 → 공통 필드(srcip) 추가 → logs/normalized/
+  # 네트워크 불필요(파일 입출력만) → network_mode: none
+  pipeline:
+    image: timberio/vector:${VECTOR_TAG:-0.59.0-alpine}
+    profiles: ["core"]
+    command: ["--config", "/etc/vector/vector.yaml"]
+    volumes:
+      - ./pipeline/vector.yaml:/etc/vector/vector.yaml:ro
+      - ./logs/modsec:/logs/modsec:ro
+      - ./logs/app:/logs/app:ro
+      - ./logs/normalized:/out
+      - vector-data:/var/lib/vector
+    network_mode: none
     restart: unless-stopped
 
   # P0 회귀 테스트용 echo 백엔드(기본 비활성). 켜려면 --profile echo
@@ -61,15 +78,30 @@ services:
     environment:
       BACKEND: "http://${WAF_BACKEND:-app}:8080"
       SERVER_NAME: "${SERVER_NAME:-shop.panoptes.lab}"
-      MODSEC_RULE_ENGINE: "DetectionOnly"
+      # P2부터 차단 모드 사용 가능. .env의 MODSEC_RULE_ENGINE=On / DetectionOnly 로 전환
+      MODSEC_RULE_ENGINE: "${MODSEC_RULE_ENGINE:-DetectionOnly}"
+      # P3: 원 IP 보존. 신뢰 프록시(OrbStack 게이트웨이)가 보낸 X-Forwarded-For만 원 IP로 인정
+      # 운영에서는 LB/CDN 대역만 지정. http 수준 realip.conf.template은 단일 값만 지원
+      SET_REAL_IP_FROM: "${WAF_TRUSTED_PROXY:-192.168.107.1}"
+      REAL_IP_HEADER: "X-Forwarded-For"
+      REAL_IP_RECURSIVE: "on"
+      # P3-3 응답 본문 검사 대상 MIME. 이미지 기본값은 JSON을 검사하지 않음(실측)
+      MODSEC_RESP_BODY_MIMETYPE: "${WAF_RESP_MIMETYPE:-text/plain text/html text/xml}"
       MODSEC_AUDIT_ENGINE: "RelevantOnly"
+      # P3-3 로그 위생: 응답 본문(part E)을 감사 로그에서 제외. 이미지 기본 ABIJDEFHZ
+      MODSEC_AUDIT_LOG_PARTS: "${WAF_AUDIT_PARTS:-ABIJDEFHZ}"
       MODSEC_AUDIT_LOG_FORMAT: "JSON"
       MODSEC_AUDIT_LOG_TYPE: "Serial"
       MODSEC_AUDIT_LOG: "/var/log/modsecurity/audit/audit.log"
-      # 앱이 원 클라이언트 IP를 X-Forwarded-For로 받도록 WAF가 헤더를 넘김(nginx 기본 포함)
-      # Paranoia Level 변수는 이미지 기본값(PL1). P1 튜닝 시 README로 변수명 확인 후 지정
+      # WAF는 realip 판정값($remote_addr)을 X-Real-IP로 덮어써 앱에 전달(이미지 기본). 앱은 이 값만 신뢰
+      # Paranoia Level 변수는 이미지 기본값(PL1)
     volumes:
       - ./logs/modsec:/var/log/modsecurity/audit
+      # P2 가상 패치(CRS보다 먼저 로드)
+      # 이미지가 기동 시 템플릿을 렌더링해 /etc/modsecurity.d/로 복사하므로 템플릿 경로에 마운트
+      - ./waf/conf/modsecurity-override.conf:/etc/nginx/templates/modsecurity.d/modsecurity-override.conf.template:ro
+      # P3 원 IP 보존: realip를 http 수준에 적용(ModSecurity보다 먼저). conf.d 템플릿으로 렌더링됨
+      - ./waf/conf/realip.conf.template:/etc/nginx/templates/conf.d/realip.conf.template:ro
     networks: [edge, dmz]
     restart: unless-stopped
 
@@ -82,3 +114,4 @@ networks:
 
 volumes:
   db-data:
+  vector-data:
