@@ -58,7 +58,7 @@ Wazuh agent (Mac) ── 정규화 로그 수집 ──▶ Wazuh manager ─ 룰
 | P1 | 정상 트래픽 기준 오탐 수집·튜닝 | 완료 |
 | P2 | 경로 탐색 가상 패치, 차단 모드 전환 | 완료 |
 | P3 | 클라이언트 원 IP 보존, 인증·API 공격 탐지 확장, 객체 권한 위반 검증, 응답 내 비밀값 노출 탐지, 로그 정규화 파이프라인·WAF–앱 교차 상관 | 완료 |
-| P4 | 대시보드·주간 리포트·Playbook, MITRE ATT&CK 매핑 정리 | 예정 |
+| P4 | 매니저 설정 영구화, 대시보드(저장 객체), ATT&CK 매핑, Playbook, 주간 리포트 생성 | 완료 |
 | P5 | 오탐 후보 분류·리포트 생성 자동화 | 예정 |
 
 ## 주요 실측 결과
@@ -137,6 +137,8 @@ pipeline/            Vector 정규화 설정
 wazuh/groups/        그룹 agent.conf (수집 경로)
 wazuh/rules/         Wazuh 커스텀 룰
 wazuh/tests/         wazuh-logtest 입력 샘플(음성·양성 케이스)
+wazuh/dashboard/     대시보드 저장 객체(NDJSON)
+wazuh/docker-compose.override.yml  매니저 설정 마운트(wazuh-docker single-node에 복사)
 logs/normalized/     정규화 로그(Wazuh 수집 대상, git 제외)
 scripts/             트래픽·검증 스크립트
 docs/                단계별 구성·검증 기록
@@ -156,15 +158,16 @@ docker compose --profile core up -d --build
 docker compose --profile core ps
 ```
 
-Wazuh 룰·그룹 설정 배포:
+Wazuh 룰·그룹 설정 배포(P4-0부터 마운트 방식):
 
 ```bash
-for f in wazuh/rules/*.xml; do
-  docker cp "$f" single-node-wazuh.manager-1:/var/ossec/etc/rules/
-done
-docker cp wazuh/groups/panoptes-waf/agent.conf single-node-wazuh.manager-1:/var/ossec/etc/shared/panoptes-waf/agent.conf
-docker exec single-node-wazuh.manager-1 /var/ossec/bin/wazuh-control restart
+docker exec single-node-wazuh.manager-1 /var/ossec/bin/agent_groups -a -g panoptes-waf -q
+cp wazuh/docker-compose.override.yml ../wazuh-docker/single-node/docker-compose.override.yml
+(cd ../wazuh-docker/single-node && docker compose up -d wazuh.manager)
+sh scripts/wazuh_verify.sh
 ```
+
+이후 룰·그룹 파일을 수정하면 매니저만 재기동하면 됩니다. 대시보드 저장 객체는 `wazuh/dashboard/panoptes-dashboard.ndjson`을 Dashboards Management → Saved objects → Import 로 가져옵니다.
 
 `agent.conf`의 로그 경로는 실행 환경의 절대 경로에 맞게 수정해야 합니다.
 
@@ -179,6 +182,9 @@ docker exec single-node-wazuh.manager-1 /var/ossec/bin/wazuh-control restart
 | `scripts/alert_summary.py` | alerts.json에서 panoptes 룰 알림을 룰별로 요약 |
 | `scripts/corr_logtest_build.py` | 교차 상관 룰(100330) logtest 입력(음성·양성) 생성 |
 | `scripts/normalize_sample.py` | Vector 없이 정규화 결과를 만들어 logtest로 미리 확인 |
+| `scripts/wazuh_verify.sh` | 매니저 설정 배포 확인(파일 일치·룰셋 로드·그룹 묶음) |
+| `scripts/build_dashboard.py` | 대시보드 저장 객체 NDJSON 생성 |
+| `scripts/weekly_report.py` | alerts.json → 주간 리포트 Markdown |
 
 테스트 트래픽은 본인이 구성한 검증 환경에만 보냅니다.
 
@@ -198,7 +204,7 @@ docker exec single-node-wazuh.manager-1 /var/ossec/bin/wazuh-control restart
 | 계정 열거 | 실존 계정이 잠기면 423, 미존재 계정은 401로 응답해 계정 존재 여부가 드러납니다(미조치). |
 | 응답 단계 차단 | ModSecurity-nginx는 응답 본문(phase 4) 차단 시점에 헤더가 이미 전송되어 실제로 막지 못합니다. 응답 본문 룰은 탐지 전용이고, 알려진 노출 경로는 요청 단계 가상 패치로 막습니다. |
 | 감사 로그 응답 본문 | 로그 위생을 위해 응답 본문(part E)을 감사 로그에서 제외했습니다. 응답 본문 조사는 불가합니다. |
-| 매니저 설정 영구화 | 룰·그룹 설정은 `docker cp`로 배포합니다. 매니저 재기동 시 그룹 설정 묶음이 비는 사례가 있었습니다(P4에서 마운트로 전환 예정). |
+| 매니저 설정 영구화 | `/wazuh-config-mount/` 마운트로 전환(P4-0). 새 환경에서는 `panoptes-waf` 그룹을 먼저 만들어야 합니다. |
 | 룰 파일 로드 순서 | if_matched_group 룰은 참조 룰 파일보다 뒤에 로드되어야 합니다(`panoptes_xcorr_rules.xml`). |
 | 포트 노출 | Wazuh 대시보드·indexer·API가 호스트의 모든 인터페이스에 열려 있습니다. |
 | 감사 로그 범위 | `RelevantOnly` 설정이라 룰 매칭이 없는 정상 2xx 요청은 감사 로그에 남지 않습니다. |
@@ -217,6 +223,10 @@ docker exec single-node-wazuh.manager-1 /var/ossec/bin/wazuh-control restart
 | `docs/p3-client-ip.md` | 원 클라이언트 IP 보존, XFF 위조 취약점 수정 |
 | `docs/p3-auth-detection.md` | 인증·API 공격 탐지 확장, Playbook 초안 |
 | `docs/p3-pipeline-correlation.md` | 객체 권한 위반 검증, 응답 내 비밀값 노출, 정규화 파이프라인·교차 상관 |
+| `docs/p4-dashboard.md` | 매니저 설정 영구화, 대시보드, 리포트 |
+| `docs/attack-mapping.md` | MITRE ATT&CK 매핑·커버리지 |
+| `docs/playbook.md` | 고위험 알림 대응 Playbook |
+| `docs/reports/` | 주간 리포트(스크립트 생성) |
 | `docs/references.md` | 참고 자료 |
 
 블로그 연재: [panoptes-detect P0 — ModSecurity CRS 감사 로그를 Wazuh alert로 잇는 베이스라인](https://parkjongmin-ddam.github.io/infra/security/panoptes-p0-baseline/)

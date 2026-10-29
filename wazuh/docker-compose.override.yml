@@ -1,0 +1,21 @@
+# panoptes-detect: Wazuh 매니저 설정 영구화 (P4-0)
+#
+# wazuh-docker single-node 디렉터리에 docker-compose.override.yml 로 복사해 사용한다.
+#   cp wazuh/docker-compose.override.yml ~/lab/wazuh-docker/single-node/docker-compose.override.yml
+# Compose가 업스트림 docker-compose.yml과 자동으로 합친다(volumes는 추가됨).
+#
+# 동작: 이미지의 /etc/cont-init.d/0-wazuh-init 이 컨테이너 시작 시
+#   cp -r /wazuh-config-mount/* /var/ossec  를 실행한다(기존 파일은 소유자·권한 유지, 내용만 교체).
+#   → 저장소의 룰·그룹 설정 파일이 곧 매니저 설정. 배포 = 매니저 재시작.
+#   → docker cp 방식과 달리 VM 비정상 종료로 유실되어도 재시작 시 복원된다.
+# 전제: panoptes-waf 그룹 디렉터리가 매니저에 존재해야 한다(agent_groups -a -g panoptes-waf).
+# 경로는 single-node 디렉터리 기준 상대경로(../../panoptes-detect).
+
+services:
+  wazuh.manager:
+    volumes:
+      - ../../panoptes-detect/wazuh/rules/panoptes_rules.xml:/wazuh-config-mount/etc/rules/panoptes_rules.xml:ro
+      - ../../panoptes-detect/wazuh/rules/panoptes_app_rules.xml:/wazuh-config-mount/etc/rules/panoptes_app_rules.xml:ro
+      - ../../panoptes-detect/wazuh/rules/panoptes_waf_vpatch_rules.xml:/wazuh-config-mount/etc/rules/panoptes_waf_vpatch_rules.xml:ro
+      - ../../panoptes-detect/wazuh/rules/panoptes_xcorr_rules.xml:/wazuh-config-mount/etc/rules/panoptes_xcorr_rules.xml:ro
+      - ../../panoptes-detect/wazuh/groups/panoptes-waf/agent.conf:/wazuh-config-mount/etc/shared/panoptes-waf/agent.conf:ro
