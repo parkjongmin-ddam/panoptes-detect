@@ -59,7 +59,7 @@ Wazuh agent (Mac) ── 정규화 로그 수집 ──▶ Wazuh manager ─ 룰
 | P2 | 경로 탐색 가상 패치, 차단 모드 전환 | 완료 |
 | P3 | 클라이언트 원 IP 보존, 인증·API 공격 탐지 확장, 객체 권한 위반 검증, 응답 내 비밀값 노출 탐지, 로그 정규화 파이프라인·WAF–앱 교차 상관 | 완료 |
 | P4 | 매니저 설정 영구화, 대시보드(저장 객체), ATT&CK 매핑, Playbook, 주간 리포트 생성 | 완료 |
-| P5 | 오탐 후보 분류·리포트 생성 자동화 | 예정 |
+| P5 | 오탐 후보 분류·리포트 생성 자동화(스크립트·cron), 재현성 확인 | 완료 |
 
 ## 주요 실측 결과
 
@@ -78,6 +78,8 @@ Wazuh agent (Mac) ── 정규화 로그 수집 ──▶ Wazuh manager ─ 룰
 | P3 | 주문 ID 순차 조회 30건 + 관리자 API 3회 | 100304 27건 + 100305 5건 = 32건 |
 | P3 | 응답 본문 비밀값, 응답 단계 차단 룰 | 감사 로그는 403, 클라이언트는 200과 본문 수신(차단 실패 실측). 탐지 전용 + 요청 단계 가상 패치로 전환 |
 | P3 | 같은 출발지 WAF 가상 패치 적중 + 계정 잠금 | 교차 상관 100330 1건. 출발지가 다르면 미발생 |
+| P4 | 매니저 안 룰 파일을 비운 뒤 재기동 | 마운트에서 복원(설정 영구화) |
+| P5 | 10/26~10/29 알림 439건 오탐 분류 | 920350 오탐 후보(정상 경로 2xx 통과 36/50), 경로 탐색 룰은 정탐. 두 번 실행 md5 일치 |
 
 ## 탐지 룰
 
@@ -140,7 +142,8 @@ wazuh/tests/         wazuh-logtest 입력 샘플(음성·양성 케이스)
 wazuh/dashboard/     대시보드 저장 객체(NDJSON)
 wazuh/docker-compose.override.yml  매니저 설정 마운트(wazuh-docker single-node에 복사)
 logs/normalized/     정규화 로그(Wazuh 수집 대상, git 제외)
-scripts/             트래픽·검증 스크립트
+scripts/             트래픽·검증·리포트 스크립트
+config/              허용 출발지 목록(오탐 분류 입력)
 docs/                단계별 구성·검증 기록
 intents/             목표·범위(intent), 서비스 명세(spec)
 compose.yaml         profiles: core(waf·app·db·pipeline), echo(P0 회귀용)
@@ -185,6 +188,8 @@ sh scripts/wazuh_verify.sh
 | `scripts/wazuh_verify.sh` | 매니저 설정 배포 확인(파일 일치·룰셋 로드·그룹 묶음) |
 | `scripts/build_dashboard.py` | 대시보드 저장 객체 NDJSON 생성 |
 | `scripts/weekly_report.py` | alerts.json → 주간 리포트 Markdown |
+| `scripts/fp_triage.py` | 오탐 후보 분류(4기준, 자동 조치 없음) |
+| `scripts/run_reports.sh` | 알림 덤프 → 두 리포트 생성. cron 주 1회 |
 
 테스트 트래픽은 본인이 구성한 검증 환경에만 보냅니다.
 
@@ -224,6 +229,7 @@ sh scripts/wazuh_verify.sh
 | `docs/p3-auth-detection.md` | 인증·API 공격 탐지 확장, Playbook 초안 |
 | `docs/p3-pipeline-correlation.md` | 객체 권한 위반 검증, 응답 내 비밀값 노출, 정규화 파이프라인·교차 상관 |
 | `docs/p4-dashboard.md` | 매니저 설정 영구화, 대시보드, 리포트 |
+| `docs/p5-automation.md` | 오탐 후보 분류·리포트 자동화 |
 | `docs/attack-mapping.md` | MITRE ATT&CK 매핑·커버리지 |
 | `docs/playbook.md` | 고위험 알림 대응 Playbook |
 | `docs/reports/` | 주간 리포트(스크립트 생성) |
