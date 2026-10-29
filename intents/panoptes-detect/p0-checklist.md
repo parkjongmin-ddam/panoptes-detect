@@ -13,9 +13,9 @@
 ```
 
 ## 0. 사전 점검 (Mac mini)
-- [ ] 랩 통신 확인
-  - `ping -c 3 192.168.219.191` (DC01)
-  - `nc -vz 192.168.219.240 443` (ADFS VIP, P1 대비)
+- [ ] azlab 통신 확인
+  - `ping -c 3 <DC01-IP>` (DC01)
+  - `nc -vz <ADFS-VIP> 443` (ADFS VIP, P1 대비)
 - [ ] Docker Desktop 설치·실행, `docker info | grep -i -E 'arch|memory'`로 aarch64 확인
 - [ ] Docker Desktop 리소스: Memory 12GB 이상, Disk 60GB 이상 할당 (Wazuh indexer + WAF + 백엔드 기준 여유치)
 - [ ] macOS 방화벽이 켜져 있으면 Docker 수신 허용 여부 확인
@@ -39,8 +39,8 @@
 - [ ] compose 파일로 백엔드·WAF를 함께 정의하고 저장소에 커밋
 
 검증
-- [ ] Win11_user에서 `curl -i http://192.168.219.138:8080/` → 200, 백엔드 응답 확인
-- [ ] 탐지 확인용 요청: `curl -i "http://192.168.219.138:8080/?id=1%27%20OR%20%271%27=%271"`
+- [ ] Win11_user에서 `curl -i http://<Mac-IP>:8080/` → 200, 백엔드 응답 확인
+- [ ] 탐지 확인용 요청: `curl -i "http://<Mac-IP>:8080/?id=1%27%20OR%20%271%27=%271"`
   - DetectionOnly이므로 200이 정상, 대신 audit.log에 CRS 942xxx(SQLi) 룰 매칭 기록이 남아야 함
 - [ ] `docker logs waf`에서 nginx 에러·ModSecurity 로드 오류 없음
 
@@ -48,7 +48,7 @@
 - [ ] `git clone https://github.com/wazuh/wazuh-docker.git -b <안정 버전 태그>` → `single-node/`
 - [ ] 인증서 생성: `docker compose -f generate-indexer-certs.yml run --rm generator`
 - [ ] 기본 계정 비밀번호 변경 후 `docker compose up -d`
-- [ ] 대시보드 `https://192.168.219.138` 접속 확인 (자체 서명 경고는 정상)
+- [ ] 대시보드 `https://<Mac-IP>` 접속 확인 (자체 서명 경고는 정상)
 - [ ] 리소스 확인: `docker stats`로 indexer 메모리 사용량 기록
 
 ## 4. 로그 수집

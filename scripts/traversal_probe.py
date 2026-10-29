@@ -1,6 +1,6 @@
 """경로 탐색 공격 패턴 프로브 (P2 가상 패치 검증용).
 
-본인 소유 랩의 /files 엔드포인트에만 전송한다. 실제 파일 유출이 목적이 아니라,
+본인 소유 검증 환경의 /files 엔드포인트에만 전송한다. 실제 파일 유출이 목적이 아니라,
 WAF(CRS + 가상 패치)가 어떤 패턴을 차단/탐지하는지 확인하는 것이 목적이다.
 
 패턴 출처(공개 CVE):
@@ -9,7 +9,7 @@ WAF(CRS + 가상 패치)가 어떤 패턴을 차단/탐지하는지 확인하는
 
 사용:
   python3 scripts/traversal_probe.py                 # 127.0.0.1:8080, Host=shop.panoptes.lab
-  python3 scripts/traversal_probe.py 192.168.219.138 8080
+  python3 scripts/traversal_probe.py <Mac-IP> 8080
 """
 import http.client
 import os

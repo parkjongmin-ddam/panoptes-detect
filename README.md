@@ -5,6 +5,17 @@
 
 이름은 그리스 신화에서 모든 것을 보는 감시자 아르고스의 별칭 Panoptes에서 가져왔습니다.
 
+**결과 요약** (2026-10-26 ~ 10-29, 6단계 완료)
+
+| 항목 | 수치 |
+| --- | --- |
+| 탐지 룰 | WAF 6 + 앱 11 + 교차 상관 1 = 18개 (MITRE ATT&CK 5개 기법 매핑) |
+| 가상 패치 | 2개(경로 탐색, 디버그 엔드포인트), 차단 모드에서 정상 트래픽 403 0건 |
+| 상관분석 | IP 기준 1, 계정 기준 1, IP×계정 2, API 키 1, WAF–앱 교차 1 — 모두 logtest 음성·양성 + 실트래픽으로 확인 |
+| 오탐 조치 | 920350 1종. 룰 비활성 0건, 원인 제거로 해소 |
+| 실측으로 뒤집힌 가정 | 응답 단계 WAF 차단 불가, 디코더 정규화 불가, if_matched_group 로드 순서, same_field 정적 필드 미적용 등 |
+| 자동화 | 주간 리포트·오탐 후보 리포트 스크립트, 재현성 md5 일치, cron 주 1회 |
+
 ## 목표
 
 - 탐지를 전제로 로그를 설계한 보호 대상 서비스 구성
@@ -170,9 +181,20 @@ cp wazuh/docker-compose.override.yml ../wazuh-docker/single-node/docker-compose.
 sh scripts/wazuh_verify.sh
 ```
 
-이후 룰·그룹 파일을 수정하면 매니저만 재기동하면 됩니다. 대시보드 저장 객체는 `wazuh/dashboard/panoptes-dashboard.ndjson`을 Dashboards Management → Saved objects → Import 로 가져옵니다.
+마운트는 컨테이너가 **시작될 때** 복사하므로 재기동 후에는 항상 저장소 내용으로 복원됩니다. 운영 중 파일을 고친 뒤 바로 반영하려면 Docker 수준 재시작 없이 컨테이너 안에서 반영합니다(이 환경의 OrbStack은 컨테이너 재시작 중 두 차례 비정상 종료됨).
 
-`agent.conf`의 로그 경로는 실행 환경의 절대 경로에 맞게 수정해야 합니다.
+```bash
+sh scripts/wazuh_deploy.sh      # docker cp + 소유자·시각 갱신 + 룰 변경 시 wazuh-control restart
+sh scripts/wazuh_verify.sh
+```
+
+대시보드 저장 객체는 `wazuh/dashboard/panoptes-dashboard.ndjson`을 Dashboards Management → Saved objects → Import 로 가져옵니다.
+
+`agent.conf`의 수집 경로는 `/opt/panoptes/logs/normalized/`로 고정되어 있습니다. 호스트에서 한 번만 링크를 만듭니다.
+
+```bash
+sudo mkdir -p /opt/panoptes && sudo ln -s "$PWD/logs" /opt/panoptes/logs
+```
 
 ## 스크립트
 
@@ -185,6 +207,7 @@ sh scripts/wazuh_verify.sh
 | `scripts/alert_summary.py` | alerts.json에서 panoptes 룰 알림을 룰별로 요약 |
 | `scripts/corr_logtest_build.py` | 교차 상관 룰(100330) logtest 입력(음성·양성) 생성 |
 | `scripts/normalize_sample.py` | Vector 없이 정규화 결과를 만들어 logtest로 미리 확인 |
+| `scripts/wazuh_deploy.sh` | 룰·그룹 설정을 컨테이너 재시작 없이 반영 |
 | `scripts/wazuh_verify.sh` | 매니저 설정 배포 확인(파일 일치·룰셋 로드·그룹 묶음) |
 | `scripts/build_dashboard.py` | 대시보드 저장 객체 NDJSON 생성 |
 | `scripts/weekly_report.py` | alerts.json → 주간 리포트 Markdown |

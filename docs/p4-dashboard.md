@@ -13,7 +13,9 @@
   - 복사 로그에 5개 파일 확인, `scripts/wazuh_verify.sh`로 매니저 안 파일 = 저장소 파일(md5) 5개 `same`, 룰셋 로드, merged.mg localfile 4
   - 영구화 실측: 매니저 안의 `panoptes_xcorr_rules.xml`을 0바이트로 비운 뒤 재시작 → 저장소 내용으로 복원
 - 운영 메모
-  - 배포 = 파일 수정 → 매니저 재기동. `docker compose restart wazuh.manager`는 dashboard까지 재시작되므로(세션 끊김) `up -d wazuh.manager` 권장
+  - 마운트 복사는 컨테이너 **시작 시**에만 일어난다. `docker compose up -d`는 compose 설정이 바뀌지 않으면 컨테이너를 다시 만들지 않으므로 파일만 고친 경우 반영되지 않는다(실측: `Running`만 출력, agent.conf DIFF)
+  - `docker compose restart --no-deps wazuh.manager`로 재시작하자 OrbStack이 비정상 종료(signal 11, 2차). 어제(P3-3)에 이어 두 번째. 컨테이너 재시작 시 가상 네트워크 재연결이 방아쇠로 보임
+  - 결론: 운영 중 반영은 Docker 재시작 없이 `scripts/wazuh_deploy.sh`(docker cp + chown/touch, 룰은 컨테이너 안 `wazuh-control restart`). 마운트는 다음 기동 때의 복원 보장용
   - 새 환경에서는 `agent_groups -a -g panoptes-waf`로 그룹 디렉터리를 먼저 만들어야 함(없으면 root 소유로 생성됨)
   - 검증 스크립트 1차 버전은 agent.conf 컨테이너 경로를 잘못 매핑(`etc/groups/` → `etc/shared/`)해 DIFF로 나왔음. 수정 후 same
 

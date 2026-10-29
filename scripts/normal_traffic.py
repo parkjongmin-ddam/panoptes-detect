@@ -4,11 +4,11 @@
 요청이 오탐 후보다. 공격 페이로드는 포함하지 않는다.
 
 실제 서비스처럼 도메인 Host로 접속한다(숫자 IP Host는 CRS 920350 유발).
-urllib은 Host 헤더를 URL 호스트로 덮어쓰므로 http.client로 직접 보낸다.
+Host 헤더를 명시해 보낸다(http.client 사용).
 
 사용:
   python3 scripts/normal_traffic.py                       # 127.0.0.1:8080, Host=shop.panoptes.lab
-  python3 scripts/normal_traffic.py 192.168.219.138 8080
+  python3 scripts/normal_traffic.py <Mac-IP> 8080
   HOST=127.0.0.1 python3 scripts/normal_traffic.py        # 숫자 IP Host로 보내 오탐 재현
 """
 import http.client
