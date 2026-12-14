@@ -3,3 +3,6 @@ logs/
 __pycache__/
 .venv/
 .DS_Store
+# panoptes-guard 생성물 (차단 목록)
+guard/*
+!guard/.gitkeep

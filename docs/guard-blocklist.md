@@ -1,0 +1,33 @@
+# WAF 차단 목록 연동 (panoptes-guard 2a단계)
+
+- 일자: 2026-12-14
+- 상세 설계: panoptes-guard `intents/panoptes-guard/spec-stage2a.md`
+
+## 구성
+
+| 호스트 | 컨테이너 | 용도 |
+|---|---|---|
+| `waf/conf/guard.conf.template` | `/etc/nginx/templates/conf.d/guard.conf.template` (ro) | 기동 시 `conf.d/guard.conf`로 생성 → http 범위 `include /etc/nginx/guard/*.conf;` |
+| `guard/` | `/etc/nginx/guard/` (ro) | panoptes-guard가 `blocklist.conf`(`deny <ip>;`)를 씀 |
+
+- 템플릿 방식: 이미지의 `20-envsubst-on-templates.sh`가 `/etc/nginx/templates/conf.d/*.template`을 conf.d로 생성 (이미지 README의 템플릿 마운트 방식)
+- 디렉터리 마운트: guard가 임시 파일 쓰기 후 이름 바꾸기로 교체하므로 단일 파일 마운트는 쓰지 않음
+- 반영: `docker exec panoptes-waf-1 nginx -s reload`
+- `guard/` 내용은 생성물이라 git 제외 (`.gitkeep`만 추적)
+
+## 검증 (2026-12-14, PC)
+
+- `nginx -T`에 `conf.d/guard.conf`(`include /etc/nginx/guard/*.conf;`) 생성 확인
+- `deny 10.77.0.110;` 반영 후 reload → edge 송신 컨테이너 .110은 403, .111은 401
+- http 범위 deny가 `location /`에 적용됨 (`/metrics/nginx`만 자체 allow/deny 보유)
+- 목록에서 제거 후 reload → .110 다시 401
+- `docker exec panoptes-waf-1 nginx -s reload`가 nginx 사용자(uid 101)로 동작
+- 상세: panoptes-guard spec-stage2a.md 7절
+
+## 검증 (2026-12-14, Mac mini, P3-1 realip와 함께)
+
+- `deny 203.0.113.10;` 반영 후 reload
+  - 호스트 + XFF 203.0.113.10 → 403 (app.log 기록 없음, WAF에서 차단)
+  - 호스트 + XFF 203.0.113.11 → 401
+- http 수준 realip가 접근 제어보다 먼저 적용되어 deny가 realip 판정 IP(원 IP) 기준으로 동작함을 확인
+- 확인 후 차단 목록 비우고 reload

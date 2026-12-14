@@ -80,9 +80,10 @@ services:
       SERVER_NAME: "${SERVER_NAME:-shop.panoptes.lab}"
       # P2부터 차단 모드 사용 가능. .env의 MODSEC_RULE_ENGINE=On / DetectionOnly 로 전환
       MODSEC_RULE_ENGINE: "${MODSEC_RULE_ENGINE:-DetectionOnly}"
-      # P3: 원 IP 보존. 신뢰 프록시(OrbStack 게이트웨이)가 보낸 X-Forwarded-For만 원 IP로 인정
+      # P3: 원 IP 보존. 신뢰 프록시(edge 게이트웨이 = 호스트 포트포워딩 출발지)가 보낸 X-Forwarded-For만 원 IP로 인정
+      # 2026-12-14 edge 대역 고정(10.77.0.0/24)에 따라 192.168.107.1 → 10.77.0.1 (docs/lab-source-ip.md)
       # 운영에서는 LB/CDN 대역만 지정. http 수준 realip.conf.template은 단일 값만 지원
-      SET_REAL_IP_FROM: "${WAF_TRUSTED_PROXY:-192.168.107.1}"
+      SET_REAL_IP_FROM: "${WAF_TRUSTED_PROXY:-10.77.0.1}"
       REAL_IP_HEADER: "X-Forwarded-For"
       REAL_IP_RECURSIVE: "on"
       # P3-3 응답 본문 검사 대상 MIME. 이미지 기본값은 JSON을 검사하지 않음(실측)
@@ -102,11 +103,23 @@ services:
       - ./waf/conf/modsecurity-override.conf:/etc/nginx/templates/modsecurity.d/modsecurity-override.conf.template:ro
       # P3 원 IP 보존: realip를 http 수준에 적용(ModSecurity보다 먼저). conf.d 템플릿으로 렌더링됨
       - ./waf/conf/realip.conf.template:/etc/nginx/templates/conf.d/realip.conf.template:ro
+      # panoptes-guard 차단 목록 (docs/guard-blocklist.md). 파일 교체가 반영되도록 디렉터리째 마운트
+      - ./waf/conf/guard.conf.template:/etc/nginx/templates/conf.d/guard.conf.template:ro
+      - ./guard:/etc/nginx/guard:ro
     networks: [edge, dmz]
     restart: unless-stopped
 
 networks:
-  edge: {}
+  # 랩 트래픽 원 IP 보존용 고정 대역 (docs/lab-source-ip.md)
+  #   10.77.0.1        게이트웨이. 호스트 포트포워딩(8080)으로 들어온 요청은 이 주소로 보인다
+  #   10.77.0.2~15     자동 할당 (WAF 등)
+  #   10.77.0.100 이상 재생용 송신 컨테이너 고정 IP (panoptes-guard/scripts/replay_traffic.py)
+  edge:
+    ipam:
+      config:
+        - subnet: 10.77.0.0/24
+          ip_range: 10.77.0.0/28
+          gateway: 10.77.0.1
   dmz:
     internal: true
   internal:

@@ -1,0 +1,4 @@
+# panoptes-guard 차단 목록 (panoptes-guard spec-stage2a 3절)
+# 기동 시 /etc/nginx/conf.d/guard.conf로 생성되어 http 범위에서 include된다.
+# 차단 목록 파일은 guard가 /etc/nginx/guard/blocklist.conf(호스트 ./guard/)에 쓴다.
+include /etc/nginx/guard/*.conf;

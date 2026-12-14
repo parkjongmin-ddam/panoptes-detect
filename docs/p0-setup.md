@@ -60,6 +60,7 @@ client → waf:8080 → backend
 - agent 그룹 설정의 `label`이 alert에 `data.panoptes_source`로 반영됨(대시보드에서 확인)
 - 기본 설정에서는 룰에 매칭된 이벤트만 alert로 저장됨(룰 추가 전 alert 0건 확인)
 - [해결: P3, docs/p3-client-ip.md] WAF 로그의 `client_ip`가 실제 클라이언트(127.0.0.1)가 아니라 OrbStack 게이트웨이(192.168.107.1)로 기록됨. Windows PC 등 외부 호스트에서의 요청도 같은지 확인 필요. IP 기반 탐지(P3) 전에 원 IP 보존 방법 정리
+  - 2026-12-14 Windows PC(Docker Desktop)에서도 게이트웨이로 치환됨 확인(172.22.0.1). 재생 트래픽용 고정 IP 송신 컨테이너 방식 추가 (docs/lab-source-ip.md)
 - [열림] 헬스체크·정상 요청도 920350 때문에 alert(level 3)가 됨 → P1 정/오탐 튜닝 첫 사례
 - [열림] Wazuh 대시보드(443)·indexer(9200)·API(55000)가 Mac의 모든 인터페이스에 열려 있음. 필요 시 127.0.0.1 바인딩 검토
 
