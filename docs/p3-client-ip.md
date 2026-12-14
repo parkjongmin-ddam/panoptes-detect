@@ -3,6 +3,7 @@
 - 일자: 2026-10-28
 - 환경: Mac mini M4 (arm64), OrbStack, ModSecurity-nginx v1.0.4 + libmodsecurity 3.0.17, CRS 4.30.0
 - 결과: 완료 — ModSecurity·앱 로그가 같은 원 IP를 기록, 신뢰 범위 밖 X-Forwarded-For 위조 무시, 앱의 XFF 위조 취약점 수정
+- 이후 변경(2026-12-14): edge 대역을 10.77.0.0/24로 고정해 게이트웨이·`WAF_TRUSTED_PROXY` 기본값이 10.77.0.1로 바뀜. 아래 192.168.107.1·192.168.97.x는 당시 실측값 (docs/lab-source-ip.md)
 
 ## 1. 문제
 

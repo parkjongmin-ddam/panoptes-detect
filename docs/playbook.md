@@ -8,10 +8,18 @@
 
 | 확인 | 방법 |
 |---|---|
-| 출발지가 내부인가 | 192.168.107.1 = OrbStack 게이트웨이(원 IP 미보존 구간), 192.168.97.x = 컨테이너 내부. 운영에서는 LB·모니터링 대역 목록과 대조 |
+| 출발지가 내부인가 | 10.77.0.1 = edge 게이트웨이(호스트 포트포워딩 경유. XFF가 없으면 원 IP 미보존, guard 허용목록 포함), 10.77.0.2~15 = edge 자동 할당(WAF 등), 10.77.0.100 이상 = 재생용 송신 컨테이너. dmz 등 내부망 대역은 자동 할당이므로 `docker network inspect`로 확인. 근거: compose.yaml `networks`, docs/lab-source-ip.md. 운영에서는 LB·모니터링 대역 목록과 대조 |
 | 같은 출발지의 다른 알림 | 대시보드 "출발지 상위" 클릭 → 필터. 또는 `alert_summary.py` 출력에서 ip로 grep |
 | WAF와 앱 양쪽 기록 | `request_id`로 `logs/normalized/modsec.log`와 `app.log` 대조 |
 | 성공 로그인 여부 | 같은 출발지·계정의 `auth.login.success`가 공격 시간대에 있는지 (`grep '"auth.login.success"' logs/normalized/app.log`) |
+
+## 자동 차단 (panoptes-guard Active Response)
+
+- 대상: **100302, 100311, 100312, 100330**. 알림마다 Mac 호스트 agent에서 `guard ar`가 실행되어 출발지 IP를 WAF 차단 목록에 넣는다 (TTL 600초, 60초당 최대 5건, 허용목록 제외)
+- 기준·제외 사유: `wazuh/manager/panoptes-guard-ar.xml` 주석, panoptes-guard spec-stage2d 2절
+- 확인: `sudo tail -n 20 /opt/panoptes/guard/log/ar.jsonl` (action block/skip/defer, reason, ip_field), `cat guard/blocklist.conf`
+- 해제: TTL 만료 후 launchd `kr.panoptes.guard-sweep`(60초 주기)이 해제. 수동 해제 명령은 없음
+- 아래 각 절의 "출발지 차단"은 자동 차단 대상 룰이면 이미 실행된 상태다. 조치는 차단 확인과 계정 측 조치부터 진행
 
 ---
 
@@ -23,7 +31,7 @@
 2. 성공 여부: 그 계정의 `auth.login.success`가 있으면 **계정 탈취 의심으로 격상**
 3. 조치
    - 계정: 세션 무효화(앱 DB `sessions` 삭제), 비밀번호 재설정 유도, MFA 강제(운영)
-   - 출발지: WAF 차단 후보. 검증 환경에서는 override에 `SecRule REMOTE_ADDR "@ipMatch <ip>" "id:1000300,phase:1,deny"` 추가 후 `nginx -t`·재기동
+   - 출발지: 자동 차단됨(guard AR). 장기 차단이 필요하면 검증 환경에서는 override에 `SecRule REMOTE_ADDR "@ipMatch <ip>" "id:1000300,phase:1,deny"` 추가 후 `nginx -t`·재기동
 4. 오탐 고려: 보안 점검(스캐너)과 QA 계정이 같은 출발지에서 돌면 발생. 점검 일정·출발지 목록과 대조
 5. 기록: 출발지, 계정, 공격 유형, 성공 여부, 조치, 사용자 통지 여부
 
@@ -66,7 +74,7 @@
 
 1. 확인: 출발지, 대상 계정 수, 실존/미존재 비율(`reason` unknown_user 비율이 높으면 계정 목록 기반 공격)
 2. 성공 여부: 같은 출발지의 `auth.login.success` → 해당 계정 우선 조치
-3. 조치: 출발지 일시 차단(WAF), 공통 비밀번호 정책 점검
+3. 조치: 출발지 일시 차단(자동 차단됨, guard AR), 공통 비밀번호 정책 점검
 4. 오탐 고려: NAT·사내 프록시 뒤 다수 사용자(같은 IP, 여러 계정이 정상). 출발지가 알려진 NAT면 임계 상향 또는 출발지 예외(좁게)
 5. 기록: 시도 계정 목록, 성공 계정
 
@@ -74,7 +82,7 @@
 
 1. 확인: 출발지, 시도 횟수, 엔드포인트
 2. 성공 여부: 같은 출발지의 파트너 API 2xx 응답
-3. 조치: 출발지 차단 또는 레이트리밋. 유효 키 유출 의심 시 키 회전
+3. 조치: 출발지 차단(자동 차단됨, guard AR) 또는 레이트리밋. 유효 키 유출 의심 시 키 회전
 4. 오탐 고려: 키 교체 직후 구 키를 쓰는 파트너 배치. 파트너 연락처로 확인
 5. 기록: 시도 횟수, 키 회전 여부
 
@@ -82,7 +90,7 @@
 
 1. 확인: 출발지, 계정, 10분 내 실패 횟수. 100310/100311/100330이 함께 있으면 그쪽 절차 우선
 2. 판정: 단일 계정·단일 출발지면 사용자 오입력 가능성 큼
-3. 조치: 잠금은 10분 후 자동 해제. 반복되면 사용자 확인
+3. 조치: 잠금은 10분 후 자동 해제. 100302는 출발지 자동 차단됨(guard AR). 반복되면 사용자 확인
 4. 오탐 고려: 비밀번호 변경 직후 저장된 구 비밀번호로 재시도하는 클라이언트
 5. 기록: 사용자 확인 결과
 

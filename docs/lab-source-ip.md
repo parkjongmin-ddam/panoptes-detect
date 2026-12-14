@@ -10,7 +10,7 @@
 
 - P3-1: 호스트 포트포워딩으로 들어온 요청은 edge 게이트웨이 주소로 보인다. 신뢰 프록시(`WAF_TRUSTED_PROXY`)에서 온 요청에 한해 XFF를 원 IP로 인정(nginx realip, http 수준), 앱은 WAF가 넘긴 `X-Real-IP`만 신뢰
 - edge 게이트웨이는 환경마다 다름 (실측)
-  - Mac OrbStack: `panoptes_edge` 192.168.107.0/24, 게이트웨이 192.168.107.1
+  - Mac OrbStack: `panoptes_edge` 192.168.107.0/24, 게이트웨이 192.168.107.1 (대역 고정 전)
   - Windows Docker Desktop: 172.22.0.1 (대역 고정 전)
 - Docker Desktop 공식 문서: 공개 포트로 들어오는 연결은 백엔드 프로세스(`com.docker.backend`)를 거쳐 VM으로 포워딩됨
 

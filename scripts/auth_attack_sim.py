@@ -14,12 +14,19 @@ IP는 문서용 예약 대역(RFC 5737)만 사용한다.
   apikey   : 한 IP → 잘못된 API 키 15회                       (개별 이벤트만 존재)
   idor     : 한 IP·정상 로그인(bob) → 주문 ID 1~30 순차 조회 + 관리자 API 3회
              (객체 권한 위반·권한 상승 시도, all에는 포함하지 않음)
+  xcorr    : 한 IP → /debug/config(가상 패치 차단) → bob 잠금(최대 5회)     (100330)
+  xcorr-rev: 한 IP → alice 잠금(최대 5회) → 15초 대기 → /debug/config (100330, WAF 이벤트로 발화)
+  waf-only : 한 IP → /debug/config 1회                                     (음성: 100221만)
+             (xcorr 계열은 panoptes-guard 2d 검증용, all에는 포함하지 않음.
+              app.log·modsec.log는 따로 수집되어 처리 순서가 요청 순서와 다를 수 있음.
+              bob·alice가 10분 잠기므로 idor는 그 뒤에 실행)
 
 사용:
   python3 scripts/auth_attack_sim.py stuffing
   python3 scripts/auth_attack_sim.py spray
   python3 scripts/auth_attack_sim.py apikey
   python3 scripts/auth_attack_sim.py idor
+  python3 scripts/auth_attack_sim.py xcorr | xcorr-rev | waf-only
   python3 scripts/auth_attack_sim.py all      # stuffing·spray·apikey
 """
 import http.client
@@ -111,8 +118,51 @@ def idor():
         time.sleep(DELAY)
 
 
+def waf_hit(ip, ua):
+    st = send("GET", "/debug/config", ip, ua)
+    print(f"  {st}  GET /debug/config (가상 패치 1000201)")
+    time.sleep(DELAY)
+
+
+def lockout(ip, ua, user):
+    # 존재 계정에 틀린 비밀번호 최대 5회(LOCKOUT_THRESHOLD 기본값). 이전 실패 횟수(failed_logins)가
+    # 남아 있으면 더 일찍 잠기므로 첫 423(auth.lockout)에서 멈춘다
+    for i in range(5):
+        st = send("POST", "/auth/login", ip, ua,
+                  body={"username": user, "password": f"wrong-{secrets.token_hex(4)}"})
+        print(f"  {st}  {user} 실패 {i + 1}")
+        time.sleep(DELAY)
+        if st == 423:
+            break
+
+
+def xcorr():
+    ip = "198.51.100.80"
+    print(f"[xcorr] IP {ip} → WAF 차단 요청 → bob 잠금")
+    waf_hit(ip, "p3-xcorr")
+    lockout(ip, "p3-xcorr", "bob")
+
+
+def xcorr_rev():
+    ip = "198.51.100.81"
+    print(f"[xcorr-rev] IP {ip} → alice 잠금 → WAF 차단 요청")
+    lockout(ip, "p3-xcorr-rev", "alice")
+    # app.log와 modsec.log는 따로 수집되므로, 같은 수집 주기에 들어가면 처리 순서가 요청 순서와
+    # 달라질 수 있다(2d 1차 실측). 잠금 이벤트가 먼저 처리되도록 간격을 둔다
+    gap = float(os.getenv("XCORR_GAP", "15"))
+    print(f"  {gap:.0f}초 대기 (수집 순서 분리)")
+    time.sleep(gap)
+    waf_hit(ip, "p3-xcorr-rev")
+
+
+def waf_only():
+    ip = "198.51.100.82"
+    print(f"[waf-only] IP {ip} → WAF 차단 요청 1회")
+    waf_hit(ip, "p3-waf-only")
+
+
 SCENARIOS = {"stuffing": stuffing, "spray": spray, "apikey": apikey}
-EXTRA = {"idor": idor}
+EXTRA = {"idor": idor, "xcorr": xcorr, "xcorr-rev": xcorr_rev, "waf-only": waf_only}
 
 
 def main():
@@ -127,7 +177,7 @@ def main():
     elif name in EXTRA:
         EXTRA[name]()
     else:
-        sys.exit(f"알 수 없는 시나리오: {name} (stuffing|spray|apikey|idor|all)")
+        sys.exit(f"알 수 없는 시나리오: {name} (stuffing|spray|apikey|idor|xcorr|xcorr-rev|waf-only|all)")
 
 
 if __name__ == "__main__":

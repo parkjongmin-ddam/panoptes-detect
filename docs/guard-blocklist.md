@@ -34,6 +34,7 @@
 
 ## Wazuh Active Response 연동 (2026-12-14, panoptes-guard 2c)
 
-- manager: `wazuh/manager/panoptes-guard-ar.xml`을 `scripts/wazuh_ar_apply.sh`로 ossec.conf에 삽입 (rules_id 100302, 100311 / location local / timeout 없음 = 상태 없는 AR)
+- manager: `wazuh/manager/panoptes-guard-ar.xml`을 `scripts/wazuh_ar_apply.sh`로 ossec.conf에 삽입 (rules_id 100302, 100311, 100312, 100330 / location local / timeout 없음 = 상태 없는 AR). 100312·100330은 panoptes-guard 2d에서 추가
 - agent(Mac 호스트): `/Library/Ossec/active-response/bin/panoptes-guard` → `guard ar` → 이 디렉터리의 `blocklist.conf` 교체 → `docker exec panoptes-waf-1 nginx -s reload`
 - 실측: 재생 트래픽의 100302·100311 알림마다 AR 실행, 차단 IP는 이후 요청부터 403. 상세는 panoptes-guard spec-stage2c 9절
+- 실측(2d): `auth_attack_sim.py` xcorr·xcorr-rev → 100330, apikey → 100312 알림마다 차단, waf-only(100221 단독)는 차단 없음. WAF 이벤트로 발화한 100330은 `client_ip`가 없어 guard가 `srcip`를 읽음(ar.jsonl `ip_field`). 상세는 panoptes-guard spec-stage2d 7절
