@@ -16,6 +16,7 @@ services:
     volumes:
       - ../../panoptes-detect/wazuh/rules/panoptes_rules.xml:/wazuh-config-mount/etc/rules/panoptes_rules.xml:ro
       - ../../panoptes-detect/wazuh/rules/panoptes_app_rules.xml:/wazuh-config-mount/etc/rules/panoptes_app_rules.xml:ro
+      - ../../panoptes-detect/wazuh/rules/panoptes_guard_rules.xml:/wazuh-config-mount/etc/rules/panoptes_guard_rules.xml:ro
       - ../../panoptes-detect/wazuh/rules/panoptes_waf_vpatch_rules.xml:/wazuh-config-mount/etc/rules/panoptes_waf_vpatch_rules.xml:ro
       - ../../panoptes-detect/wazuh/rules/panoptes_xcorr_rules.xml:/wazuh-config-mount/etc/rules/panoptes_xcorr_rules.xml:ro
       - ../../panoptes-detect/wazuh/groups/panoptes-waf/agent.conf:/wazuh-config-mount/etc/shared/panoptes-waf/agent.conf:ro

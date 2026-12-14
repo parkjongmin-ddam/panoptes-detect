@@ -1,0 +1,80 @@
+<!-- panoptes-guard 대응 결과 룰 (100400번대, panoptes-guard spec-stage2g)
+     agent가 /opt/panoptes/guard/log/ar.jsonl(guard 판단·집행 기록)을 json으로 수집한다.
+
+     - 기준 필드 logger=panoptes.guard (guard가 모든 줄에 넣음)
+     - ar.jsonl의 action 키는 Wazuh 정적 필드 이름과 같아 디코더 처리가 문서로 확정되지 않음.
+       분류에는 정적 필드 이름이 아닌 command·reason·error·until·ip·account만 쓴다.
+     - 이 파일의 룰은 Active Response 대상(rules_id)에 넣지 않는다 (guard 기록이 다시 AR을 일으키는 되먹임 방지).
+     - 탐지 룰이 아니라 대응 상태 룰이므로 MITRE 매핑 없음.
+     - 알림 없음(100400, level 0): reason already_blocked·not_blocked·delete_not_used -->
+<group name="panoptes,panoptes_guard,">
+
+  <rule id="100400" level="0">
+    <decoded_as>json</decoded_as>
+    <field name="logger">^panoptes.guard$</field>
+    <description>panoptes-guard: record</description>
+  </rule>
+
+  <rule id="100401" level="5">
+    <if_sid>100400</if_sid>
+    <field name="command">^add$</field>
+    <field name="ip" type="pcre2">.+</field>
+    <field name="until" type="pcre2">^\d+$</field>
+    <description>panoptes-guard: IP $(ip) blocked by $(rule)</description>
+  </rule>
+
+  <rule id="100402" level="5">
+    <if_sid>100400</if_sid>
+    <field name="command">^add$</field>
+    <field name="account" type="pcre2">.+</field>
+    <field name="until" type="pcre2">^\d+$</field>
+    <description>panoptes-guard: account $(account) suspended by $(rule)</description>
+  </rule>
+
+  <!-- 상한 보류: 탐지된 공격 대상이 차단되지 않은 상태. 운영자 확인 필요 (docs/playbook.md) -->
+  <rule id="100403" level="12">
+    <if_sid>100400</if_sid>
+    <field name="reason">^rate_cap$</field>
+    <description>panoptes-guard: response deferred by rate cap, NOT blocked: $(ip)$(account) ($(rule))</description>
+  </rule>
+
+  <rule id="100404" level="10">
+    <if_sid>100400</if_sid>
+    <field name="reason">^clock_skew$</field>
+    <description>panoptes-guard: response deferred by clock skew: $(ip)$(account) ($(rule))</description>
+  </rule>
+
+  <rule id="100405" level="12">
+    <if_sid>100400</if_sid>
+    <field name="error" type="pcre2">.+</field>
+    <description>panoptes-guard: execution error ($(command))</description>
+  </rule>
+
+  <!-- 계정 이름 검증 실패: 정지 목록 주입 시도 가능성 (panoptes-guard spec-stage2f 3.1) -->
+  <rule id="100406" level="12">
+    <if_sid>100405</if_sid>
+    <field name="error">^invalid_account</field>
+    <description>panoptes-guard: invalid account name in alert (possible injection attempt)</description>
+  </rule>
+
+  <rule id="100407" level="5">
+    <if_sid>100400</if_sid>
+    <field name="command">^unblock$</field>
+    <field name="reason">^manual$</field>
+    <description>panoptes-guard: manual release $(ip)$(account) (note: $(note))</description>
+  </rule>
+
+  <rule id="100408" level="3">
+    <if_sid>100400</if_sid>
+    <field name="command">^sweep$</field>
+    <field name="reason">^expired$</field>
+    <description>panoptes-guard: expired release $(ip)$(account)</description>
+  </rule>
+
+  <rule id="100409" level="5">
+    <if_sid>100400</if_sid>
+    <field name="reason">^allowlisted$</field>
+    <description>panoptes-guard: allowlisted, not blocked: $(ip)$(account) ($(rule))</description>
+  </rule>
+
+</group>

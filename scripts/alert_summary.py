@@ -1,7 +1,8 @@
 """Wazuh alerts.json 요약 (panoptes 룰만).
 
-stdin으로 alerts.json 줄을 받아 panoptes 룰(1002xx·1003xx) 알림을
+stdin으로 alerts.json 줄을 받아 panoptes 룰(1002xx·1003xx·1004xx) 알림을
 룰별 건수와 대표 필드(client_ip, user)로 요약한다.
+1004xx(panoptes-guard 대응 결과, guard 2g)는 guard 기록의 ip·account를 표시한다.
 
 사용(Mac):
   docker exec single-node-wazuh.manager-1 tail -n 2000 /var/ossec/logs/alerts/alerts.json \
@@ -30,15 +31,20 @@ def main():
         except json.JSONDecodeError:
             continue
         rid = a.get("rule", {}).get("id", "")
-        if not (rid.startswith("1002") or rid.startswith("1003")):
+        if not rid.startswith(("1002", "1003", "1004")):
             continue
         ts = a.get("timestamp", "")
         if args.since and ts[:len(args.since)] < args.since:
             continue
         data = a.get("data", {})
-        ip = data.get("client_ip") or data.get("transaction", {}).get("client_ip", "-")
-        # Wazuh가 실제로 매핑한 dstuser만 표시(다른 필드로 대체하지 않음)
-        user = data.get("dstuser") or "-"
+        if rid.startswith("1004"):
+            # guard 기록: ip 또는 account (정적 필드가 아닌 키)
+            ip = data.get("ip") or "-"
+            user = data.get("account") or "-"
+        else:
+            ip = data.get("client_ip") or data.get("transaction", {}).get("client_ip", "-")
+            # Wazuh가 실제로 매핑한 dstuser만 표시(다른 필드로 대체하지 않음)
+            user = data.get("dstuser") or "-"
         counts[rid] += 1
         desc[rid] = f'L{a["rule"].get("level")} {a["rule"].get("description", "")}'
         if len(samples[rid]) < 15:

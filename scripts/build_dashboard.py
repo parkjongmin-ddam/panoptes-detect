@@ -1,7 +1,9 @@
 """panoptes 대시보드 저장 객체(NDJSON) 생성 (P4-1).
 
-Wazuh 대시보드(OpenSearch Dashboards)에 가져올 시각화 6개 + 저장 검색 1개 + 대시보드 1개를
+Wazuh 대시보드(OpenSearch Dashboards)에 가져올 시각화 8개 + 저장 검색 2개 + 대시보드 1개를
 NDJSON으로 만든다. UI 클릭 대신 파일로 관리해 재현·복원이 가능하게 한다.
+8~10번은 panoptes-guard 대응 결과(룰 100400번대, panoptes-guard spec-stage2g).
+guard 룰도 group panoptes에 속하므로 1·2·6·7번 패널에도 함께 집계된다.
 
 가져오기: 대시보드 로그인 세션으로 POST /api/saved_objects/_import?overwrite=true
   (Dashboards Management → Saved objects → Import 로도 가능)
@@ -132,6 +134,48 @@ objects.append({"type": "search", "id": "panoptes-search-high",
                                    "indexRefName": "kibanaSavedObjectMeta.searchSourceJSON.index"})}},
                 "references": REF})
 
+# 8. guard 보류·오류·차단 숫자 타일
+GUARD_QUERY = "rule.groups:panoptes_guard"
+objects.append(vis("panoptes-vis-guard-kpi", "guard: 보류·오류 / 자동 차단·정지", {
+    "title": "guard: 보류·오류 / 자동 차단·정지", "type": "metric",
+    "aggs": [COUNT,
+             {"id": "2", "enabled": True, "type": "filters", "schema": "group",
+              "params": {"filters": [
+                  {"input": {"query": "rule.id:100403", "language": "kuery"}, "label": "상한 보류(미차단)"},
+                  {"input": {"query": "rule.id:(100405 or 100406)", "language": "kuery"}, "label": "guard 오류"},
+                  {"input": {"query": "rule.id:(100401 or 100402)", "language": "kuery"}, "label": "자동 차단·정지"}]}}],
+    "params": {"addTooltip": True, "addLegend": False, "type": "metric",
+               "metric": {"percentageMode": False, "useRanges": False, "colorSchema": "Green to Red",
+                          "metricColorMode": "None", "colorsRange": [{"from": 0, "to": 10000}],
+                          "labels": {"show": True}, "invertColors": False,
+                          "style": {"bgFill": "#000", "bgColor": False, "labelColor": False,
+                                    "subText": "", "fontSize": 48}}}},
+    query=GUARD_QUERY))
+
+# 9. guard 대응 결과 추이
+objects.append(vis("panoptes-vis-guard-timeline", "guard: 대응 결과 추이", {
+    "title": "guard: 대응 결과 추이", "type": "histogram",
+    "aggs": [COUNT,
+             {"id": "2", "enabled": True, "type": "date_histogram", "schema": "segment",
+              "params": {"field": "timestamp", "timeRange": {"from": "now-7d", "to": "now"},
+                         "useNormalizedOpenSearchInterval": True, "scaleMetricValues": False,
+                         "interval": "auto", "drop_partials": False, "min_doc_count": 1, "extended_bounds": {}}},
+             terms("3", "rule.id", 10, "group")],
+    "params": axis_params("histogram")},
+    query=GUARD_QUERY))
+
+# 10. guard 최근 대응 기록 (저장 검색)
+objects.append({"type": "search", "id": "panoptes-search-guard",
+                "attributes": {"title": "guard: 최근 대응 기록", "description": "",
+                               "columns": ["rule.id", "rule.level", "rule.description", "data.ip",
+                                           "data.account", "data.rule", "data.reason"],
+                               "sort": [["timestamp", "desc"]], "version": 1,
+                               "kibanaSavedObjectMeta": {"searchSourceJSON": json.dumps({
+                                   "query": {"query": GUARD_QUERY, "language": "kuery"},
+                                   "filter": [], "highlightAll": True, "version": True,
+                                   "indexRefName": "kibanaSavedObjectMeta.searchSourceJSON.index"})}},
+                "references": REF})
+
 # 대시보드 배치 (48열 그리드)
 layout = [
     ("panoptes-vis-kpi", "visualization", 0, 0, 48, 7),
@@ -141,6 +185,9 @@ layout = [
     ("panoptes-vis-mitre", "visualization", 24, 21, 24, 14),
     ("panoptes-vis-rules-table", "visualization", 0, 35, 48, 18),
     ("panoptes-search-high", "search", 0, 53, 48, 20),
+    ("panoptes-vis-guard-kpi", "visualization", 0, 73, 48, 7),
+    ("panoptes-vis-guard-timeline", "visualization", 0, 80, 48, 14),
+    ("panoptes-search-guard", "search", 0, 94, 48, 20),
 ]
 panels, refs = [], []
 for i, (oid, otype, x, y, w, h) in enumerate(layout):
@@ -149,7 +196,7 @@ for i, (oid, otype, x, y, w, h) in enumerate(layout):
     refs.append({"name": f"panel_{i}", "type": otype, "id": oid})
 objects.append({"type": "dashboard", "id": "panoptes-dashboard",
                 "attributes": {"title": "panoptes-detect", "hits": 0,
-                               "description": "WAF·앱 탐지 운영 보드 (P4)", "panelsJSON": json.dumps(panels),
+                               "description": "WAF·앱 탐지 운영 보드 (P4) + guard 대응 결과 (panoptes-guard 2g)", "panelsJSON": json.dumps(panels),
                                "optionsJSON": json.dumps({"useMargins": True, "hidePanelTitles": False}),
                                "version": 1, "timeRestore": True, "timeFrom": "now-7d", "timeTo": "now",
                                "refreshInterval": {"pause": True, "value": 0},

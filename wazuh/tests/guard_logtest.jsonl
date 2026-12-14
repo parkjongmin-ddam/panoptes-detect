@@ -1,0 +1,11 @@
+{"logger":"panoptes.guard","now":1797250749,"command":"add","alert_id":"1797250749.1","rule":"wazuh-100302","alert_ts":"2026-12-14T12:19:09.832+0000","skew_secs":0,"action":"block","ip":"10.77.0.110","ip_field":"srcip","until":1797251349,"request_ids":["r1"]}
+{"logger":"panoptes.guard","now":1797248650,"command":"add","alert_id":"1797248650.2","rule":"wazuh-100309","alert_ts":"2026-12-14T11:44:10.601+0000","skew_secs":0,"action":"block","account":"bob","until":1797249250,"request_ids":["r2"]}
+{"logger":"panoptes.guard","now":1797250750,"command":"add","alert_id":"1797250750.3","rule":"wazuh-100302","alert_ts":"2026-12-14T12:19:10.163+0000","skew_secs":0,"action":"defer","ip":"10.77.0.135","ip_field":"srcip","reason":"rate_cap","request_ids":["r3"]}
+{"logger":"panoptes.guard","now":1797250750,"command":"add","alert_id":"1797250750.4","rule":"wazuh-100302","alert_ts":"2026-12-14T12:00:00.000+0000","skew_secs":1150,"action":"defer","ip":"10.77.0.136","ip_field":"srcip","reason":"clock_skew"}
+{"logger":"panoptes.guard","now":1797250750,"error":"AR 메시지 JSON 오류: expected value at line 1 column 1"}
+{"logger":"panoptes.guard","now":1797250750,"error":"invalid_account: 계정 이름 허용 문자 오류: \"bob alice\""}
+{"logger":"panoptes.guard","now":1797250751,"command":"unblock","action":"release","ip":"10.77.0.110","reason":"manual","note":"logtest"}
+{"logger":"panoptes.guard","now":1797251350,"command":"sweep","action":"unblock","account":"bob","reason":"expired"}
+{"logger":"panoptes.guard","now":1797250750,"command":"add","alert_id":"1797250750.5","rule":"wazuh-100302","alert_ts":"2026-12-14T12:19:09.886+0000","skew_secs":0,"action":"skip","ip":"10.77.0.120","ip_field":"srcip","reason":"allowlisted"}
+{"logger":"panoptes.guard","now":1797250750,"command":"add","alert_id":"1797250750.6","rule":"wazuh-100302","alert_ts":"2026-12-14T12:19:09.886+0000","skew_secs":0,"action":"skip","ip":"10.77.0.110","ip_field":"srcip","reason":"already_blocked"}
+{"logger":"panoptes.guard","now":1797250752,"command":"sweep","error":"IP sweep 실패: reload 실패 (false): exit status: 1"}

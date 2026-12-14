@@ -46,3 +46,11 @@
 - 정지 계정: 모든 요청 403 `account suspended`(이벤트 `authz.suspended`), 로그인 403(`auth.login.failure` reason `suspended`, 실패 횟수 증가 없음). 세션은 유지
 - manager: AR 조각에 command `panoptes-guard-account`, rules_id 100309
 
+## 대응 결과 수집 (panoptes-guard 2g)
+
+- agent 그룹 `panoptes-waf` agent.conf에 `/opt/panoptes/guard/log/ar.jsonl` json 수집 추가 (label `panoptes_source=guard`)
+- guard는 ar.jsonl 모든 줄에 `"logger":"panoptes.guard"`를 넣고, sweep의 만료 해제·오류도 `command: "sweep"`으로 남긴다
+- 룰 `wazuh/rules/panoptes_guard_rules.xml` (100400번대). AR 대상 아님(되먹임 방지). 정적 필드 이름과 겹치는 `action` 키는 룰 조건에 쓰지 않음
+- 영구화: `wazuh/docker-compose.override.yml`에 룰 파일 마운트 추가 (wazuh-docker single-node로 다시 복사해야 다음 기동 때 반영)
+- logtest: `wazuh/tests/guard_logtest.jsonl`
+
