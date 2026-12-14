@@ -1,0 +1,18 @@
+<!-- panoptes-guard Active Response (panoptes-guard spec-stage2c 4절)
+     scripts/wazuh_ar_apply.sh가 manager ossec.conf(upstream wazuh_manager.conf)에 삽입한다.
+     timeout_allowed·timeout이 없으므로 상태 없는 AR: add만 호출, 만료는 guard가 맡는다(A안).
+     location local: 이벤트를 만든 agent(Mac 호스트)에서 실행. 실행 파일은 agent의
+     /Library/Ossec/active-response/bin/panoptes-guard (panoptes-guard deploy/macos).
+     대상 룰: 100302(같은 IP 반복 실패), 100311(같은 IP의 여러 계정 = 패스워드 스프레이).
+     100310(같은 계정·여러 IP)은 IP 하나를 막는 대응과 맞지 않아 제외. -->
+<command>
+  <name>panoptes-guard</name>
+  <executable>panoptes-guard</executable>
+</command>
+
+<active-response>
+  <disabled>no</disabled>
+  <command>panoptes-guard</command>
+  <location>local</location>
+  <rules_id>100302,100311</rules_id>
+</active-response>

@@ -31,3 +31,9 @@
   - 호스트 + XFF 203.0.113.11 → 401
 - http 수준 realip가 접근 제어보다 먼저 적용되어 deny가 realip 판정 IP(원 IP) 기준으로 동작함을 확인
 - 확인 후 차단 목록 비우고 reload
+
+## Wazuh Active Response 연동 (2026-12-14, panoptes-guard 2c)
+
+- manager: `wazuh/manager/panoptes-guard-ar.xml`을 `scripts/wazuh_ar_apply.sh`로 ossec.conf에 삽입 (rules_id 100302, 100311 / location local / timeout 없음 = 상태 없는 AR)
+- agent(Mac 호스트): `/Library/Ossec/active-response/bin/panoptes-guard` → `guard ar` → 이 디렉터리의 `blocklist.conf` 교체 → `docker exec panoptes-waf-1 nginx -s reload`
+- 실측: 재생 트래픽의 100302·100311 알림마다 AR 실행, 차단 IP는 이후 요청부터 403. 상세는 panoptes-guard spec-stage2c 9절
