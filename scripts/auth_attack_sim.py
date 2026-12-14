@@ -13,6 +13,7 @@ IP는 문서용 예약 대역(RFC 5737)만 사용한다.
   spray    : 한 IP → 여러 계정(7개), 계정당 1회 실패         (계정 잠금·IP 임계 우회)
   apikey   : 한 IP → 잘못된 API 키 15회                       (개별 이벤트만 존재)
   idor     : 한 IP·정상 로그인(bob) → 주문 ID 1~30 순차 조회 + 관리자 API 3회
+             (100305 IP 기준, 100309 계정 기준 → panoptes-guard 2f 계정 일시 정지)
              (객체 권한 위반·권한 상승 시도, all에는 포함하지 않음)
   xcorr    : 한 IP → /debug/config(가상 패치 차단) → bob 잠금(최대 5회)     (100330)
   xcorr-rev: 한 IP → alice 잠금(최대 5회) → 15초 대기 → /debug/config (100330, WAF 이벤트로 발화)

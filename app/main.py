@@ -17,6 +17,7 @@ from config import settings
 from db import ApiKey, Base, Order, Product, Session, SessionLocal, User, as_aware, engine, utcnow
 from logmw import AccessLogMiddleware, set_event
 from seed import seed
+from suspend import suspended
 
 
 def _ensure_sample_files() -> None:
@@ -75,6 +76,10 @@ def current_user(request: Request, db: OrmSession = Depends(get_db)) -> User:
     if user is None:
         raise HTTPException(status_code=401, detail="user not found")
     request.state.user_id = user.id
+    if suspended.contains(user.username):
+        # panoptes-guard 계정 일시 정지 (spec-stage2f). 세션은 지우지 않고 정지 동안만 거부
+        set_event(request, "authz.suspended", user=user.username)
+        raise HTTPException(status_code=403, detail="account suspended")
     return user
 
 
@@ -125,6 +130,11 @@ def login(body: Credentials, request: Request, response: Response, db: OrmSessio
     if user is None:
         set_event(request, "auth.login.failure", reason="unknown_user", user=body.username)
         raise HTTPException(status_code=401, detail="invalid credentials")
+
+    if suspended.contains(user.username):
+        # 정지 중 로그인 거부. 실패 횟수(잠금)는 올리지 않는다
+        set_event(request, "auth.login.failure", reason="suspended", user=user.username)
+        raise HTTPException(status_code=403, detail="account suspended")
 
     if security.is_locked(user.locked_until):
         set_event(request, "auth.login.failure", reason="locked", user=user.username)

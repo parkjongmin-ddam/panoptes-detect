@@ -20,6 +20,7 @@
 - 확인: `sudo tail -n 20 /opt/panoptes/guard/log/ar.jsonl` (action block/skip/defer, reason, ip_field), `cat guard/blocklist.conf`
 - 해제: TTL 만료 후 launchd `kr.panoptes.guard-sweep`(60초 주기)이 해제. 오탐이면 즉시 수동 해제 `sudo /opt/panoptes/guard/bin/guard unblock --policy /opt/panoptes/guard/policy.toml --ip <IP> --reason "<사유>"` (사유는 ar.jsonl `note`에 남음. 시간 창당 차단 수 상한 기록은 줄지 않음, panoptes-guard spec-stage2e). WAF 적용은 nginx reload 완료 후라 확인 요청은 1~2초 뒤에 보낸다(차단도 같음)
 - 아래 각 절의 "출발지 차단"은 자동 차단 대상 룰이면 이미 실행된 상태다. 조치는 차단 확인과 계정 측 조치부터 진행
+- 계정 일시 정지: **100309**. `guard ar --target account`가 계정(`dstuser`)을 정지 목록 `guard/suspended-accounts.txt`에 넣고, 앱이 해당 계정의 요청·로그인을 403으로 거부한다 (TTL 600초, 60초당 최대 5건, 허용목록 `admin`, 세션은 유지). reload는 없지만 해제 직후 요청 1건이 아직 403인 사례가 있어 확인은 몇 초 뒤에 한다. 해제: `sudo /opt/panoptes/guard/bin/guard unblock --policy /opt/panoptes/guard/policy.toml --account <계정> --reason "<사유>"` (panoptes-guard spec-stage2f)
 
 ---
 
@@ -103,6 +104,16 @@
 3. 조치: 계정 세션 무효화, 출발지 차단 후보. 성공 응답이 있었다면 앱 취약점으로 처리
 4. 오탐 고려: 사용자가 북마크한 옛 주문(소유권 이전) 반복 접근. 횟수가 임계 근처이고 ID가 고정이면 정상
 5. 기록: 조회 ID 범위, 성공 여부
+
+## 100309 같은 계정 권한 거부 반복 (level 10, 계정 자동 정지)
+
+**의미**: 한 계정이 60초 안에 권한 거부 6회 이상. 출발지가 바뀌어도 계정 기준으로 묶인다(100305는 IP 기준).
+
+1. 확인: 정지 여부(`sudo tail /opt/panoptes/guard/log/ar.jsonl`의 `account`, `cat guard/suspended-accounts.txt`), 같은 계정의 출발지 목록, `reason`(owner/role)
+2. 판정: 100305와 같음. 정지 후 같은 계정의 `authz.suspended`(앱 로그)가 계속되면 자동화 도구 사용 가능성 높음
+3. 조치: 정지는 이미 실행된 상태. 계정 탈취가 의심되면 비밀번호 재설정·세션 삭제(앱 DB `sessions`)를 추가로 진행
+4. 오탐 고려: 100305와 같음. 정상 사용자로 확인되면 즉시 `guard unblock --account`로 해제하고 사유를 남김
+5. 기록: 계정, 정지·해제 시각, 사유
 
 ---
 

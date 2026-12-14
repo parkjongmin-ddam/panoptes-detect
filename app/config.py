@@ -22,6 +22,8 @@ class Settings:
     # P3-3 응답 내 비밀값 노출 시나리오(/debug/config). 검증 환경에서만 true.
     # 응답 값은 전부 가짜(공개 문서 예시 값)이며 실제 설정값을 내보내지 않는다.
     LEAK_DEMO: bool = os.getenv("LEAK_DEMO", "false").lower() == "true"
+    # panoptes-guard 계정 일시 정지 목록 (panoptes-guard spec-stage2f). 비우면 기능 꺼짐
+    SUSPENDED_FILE: str = os.getenv("SUSPENDED_FILE", "")
 
 
 settings = Settings()

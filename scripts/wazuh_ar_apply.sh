@@ -32,5 +32,5 @@ docker cp "$CONF" "$M":/tmp/ossec.conf.new > /dev/null
 docker exec "$M" sh -c "cat /tmp/ossec.conf.new > $REF && rm -f /tmp/ossec.conf.new"
 docker exec "$M" /var/ossec/bin/wazuh-control restart > /dev/null 2>&1
 echo "manager ossec.conf 반영 + wazuh-control restart"
-docker exec "$M" sh -c "grep -c '<name>panoptes-guard</name>' $REF || true"
+docker exec "$M" sh -c "grep -c -E '<name>panoptes-guard(-account)?</name>' $REF || true"
 docker exec "$M" sh -c "tail -n 200 /var/ossec/logs/ossec.log | grep -i -E 'error|critical' | tail -n 5 || true"

@@ -38,3 +38,11 @@
 - agent(Mac 호스트): `/Library/Ossec/active-response/bin/panoptes-guard` → `guard ar` → 이 디렉터리의 `blocklist.conf` 교체 → `docker exec panoptes-waf-1 nginx -s reload`
 - 실측: 재생 트래픽의 100302·100311 알림마다 AR 실행, 차단 IP는 이후 요청부터 403. 상세는 panoptes-guard spec-stage2c 9절
 - 실측(2d): `auth_attack_sim.py` xcorr·xcorr-rev → 100330, apikey → 100312 알림마다 차단, waf-only(100221 단독)는 차단 없음. WAF 이벤트로 발화한 100330은 `client_ip`가 없어 guard가 `srcip`를 읽음(ar.jsonl `ip_field`). 상세는 panoptes-guard spec-stage2d 7절
+
+## 계정 일시 정지 (panoptes-guard 2f)
+
+- 같은 디렉터리에 `suspended-accounts.txt`(한 줄에 계정 하나, `#` 줄은 설명)를 guard가 원자적으로 교체한다. WAF는 `*.conf`만 include하므로 영향 없음
+- 앱: compose로 이 디렉터리를 `/etc/panoptes/guard`에 읽기 전용 마운트, `SUSPENDED_FILE=/etc/panoptes/guard/suspended-accounts.txt`. 요청마다 파일 수정 시각을 확인해 바뀌었을 때만 다시 읽음(`app/suspend.py`). 파일이 없거나 읽기 오류면 정지 없음(fail-open)
+- 정지 계정: 모든 요청 403 `account suspended`(이벤트 `authz.suspended`), 로그인 403(`auth.login.failure` reason `suspended`, 실패 횟수 증가 없음). 세션은 유지
+- manager: AR 조각에 command `panoptes-guard-account`, rules_id 100309
+

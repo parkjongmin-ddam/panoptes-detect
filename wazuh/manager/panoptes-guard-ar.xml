@@ -8,7 +8,9 @@
        100330 같은 출발지 WAF 공격 + 계정 잠금.
      제외: 100310(같은 계정·여러 IP), 100211/100221(WAF가 요청 단위로 이미 차단),
        100220(응답 단계 탐지, IP 차단으로 유출이 막히지 않음), 100201/100210(CRS 단일 매칭, 오탐 이력),
-       100305(level 9, 계정 단위 대응이 맞음 - 보류). -->
+       100305(IP 기준 level 9, 계정 대응은 100309로 - panoptes-guard spec-stage2f).
+     계정 일시 정지: 100309(같은 계정의 권한 거부 반복) → panoptes-guard-account
+       (guard ar 계정 대상, data.dstuser를 읽어 정지 목록 갱신, 앱이 요청·로그인 거부). -->
 <command>
   <name>panoptes-guard</name>
   <executable>panoptes-guard</executable>
@@ -19,4 +21,16 @@
   <command>panoptes-guard</command>
   <location>local</location>
   <rules_id>100302,100311,100312,100330</rules_id>
+</active-response>
+
+<command>
+  <name>panoptes-guard-account</name>
+  <executable>panoptes-guard-account</executable>
+</command>
+
+<active-response>
+  <disabled>no</disabled>
+  <command>panoptes-guard-account</command>
+  <location>local</location>
+  <rules_id>100309</rules_id>
 </active-response>

@@ -40,8 +40,11 @@ services:
       APP_LOG_FILE: "/var/log/panoptes/app.log"
       # P3-3 응답 내 비밀값 노출 시나리오(/debug/config, 가짜 값). 기본 false
       LEAK_DEMO: "${LEAK_DEMO:-false}"
+      # panoptes-guard 계정 일시 정지 목록 (docs/guard-blocklist.md). 파일 교체가 반영되도록 디렉터리째 마운트
+      SUSPENDED_FILE: "/etc/panoptes/guard/suspended-accounts.txt"
     volumes:
       - ./logs/app:/var/log/panoptes
+      - ./guard:/etc/panoptes/guard:ro
     networks: [dmz, internal]
     restart: unless-stopped
 
