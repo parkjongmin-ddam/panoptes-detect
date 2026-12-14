@@ -4,6 +4,7 @@
 """
 from __future__ import annotations
 
+import re
 from contextlib import asynccontextmanager
 
 from fastapi import Depends, FastAPI, File, Form, Header, HTTPException, Request, Response, UploadFile
@@ -112,8 +113,18 @@ def health():
 
 # ---- 회원 ----
 
+# 가입 계정 이름 규칙 (panoptes-guard spec-stage2h). guard 계정 정지 목록(줄 단위 파일)과 같은 규칙.
+# 로그인에는 적용하지 않는다: 형식 위반 이름의 로그인 실패도 이벤트로 남아 탐지에 쓰여야 한다.
+USERNAME_RE = re.compile(r"[A-Za-z0-9._@-]{1,64}")
+
+
 @app.post("/auth/signup", status_code=201)
 def signup(body: Credentials, request: Request, db: OrmSession = Depends(get_db)):
+    if not USERNAME_RE.fullmatch(body.username):
+        # 입력값은 기록하지 않는다(길이만)
+        set_event(request, "auth.signup.rejected", reason="username_format",
+                  length=len(body.username))
+        raise HTTPException(status_code=422, detail="invalid username")
     exists = db.scalar(select(User).where(User.username == body.username))
     if exists:
         raise HTTPException(status_code=409, detail="username taken")

@@ -1,0 +1,1 @@
+{"ts":"2026-12-14T13:00:00+00:00","logger":"panoptes.app","request_id":"logtest","client_ip":"203.0.113.251","method":"POST","path":"/auth/signup","status":422,"latency_ms":1.0,"event":"auth.signup.rejected","reason":"username_format","length":9}

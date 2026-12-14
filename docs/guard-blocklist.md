@@ -45,6 +45,7 @@
 - 앱: compose로 이 디렉터리를 `/etc/panoptes/guard`에 읽기 전용 마운트, `SUSPENDED_FILE=/etc/panoptes/guard/suspended-accounts.txt`. 요청마다 파일 수정 시각을 확인해 바뀌었을 때만 다시 읽음(`app/suspend.py`). 파일이 없거나 읽기 오류면 정지 없음(fail-open)
 - 정지 계정: 모든 요청 403 `account suspended`(이벤트 `authz.suspended`), 로그인 403(`auth.login.failure` reason `suspended`, 실패 횟수 증가 없음). 세션은 유지
 - manager: AR 조각에 command `panoptes-guard-account`, rules_id 100309
+- 계정 이름 규칙 이중 방어 (panoptes-guard 2h): 앱 가입이 `[A-Za-z0-9._@-]{1,64}`만 허용(위반 시 422, 이벤트 `auth.signup.rejected`, 룰 100313). 로그인은 제한하지 않음(형식 위반 이름의 실패도 탐지에 남기기 위해). guard `Account` 검증은 그대로 유지
 
 ## 대응 결과 수집 (panoptes-guard 2g)
 
