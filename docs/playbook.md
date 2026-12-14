@@ -18,7 +18,7 @@
 - 대상: **100302, 100311, 100312, 100330**. 알림마다 Mac 호스트 agent에서 `guard ar`가 실행되어 출발지 IP를 WAF 차단 목록에 넣는다 (TTL 600초, 60초당 최대 5건, 허용목록 제외)
 - 기준·제외 사유: `wazuh/manager/panoptes-guard-ar.xml` 주석, panoptes-guard spec-stage2d 2절
 - 확인: `sudo tail -n 20 /opt/panoptes/guard/log/ar.jsonl` (action block/skip/defer, reason, ip_field), `cat guard/blocklist.conf`
-- 해제: TTL 만료 후 launchd `kr.panoptes.guard-sweep`(60초 주기)이 해제. 수동 해제 명령은 없음
+- 해제: TTL 만료 후 launchd `kr.panoptes.guard-sweep`(60초 주기)이 해제. 오탐이면 즉시 수동 해제 `sudo /opt/panoptes/guard/bin/guard unblock --policy /opt/panoptes/guard/policy.toml --ip <IP> --reason "<사유>"` (사유는 ar.jsonl `note`에 남음. 시간 창당 차단 수 상한 기록은 줄지 않음, panoptes-guard spec-stage2e)
 - 아래 각 절의 "출발지 차단"은 자동 차단 대상 룰이면 이미 실행된 상태다. 조치는 차단 확인과 계정 측 조치부터 진행
 
 ---
